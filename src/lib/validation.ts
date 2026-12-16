@@ -71,11 +71,19 @@ export const optionalUuid = z
 
 export const requiredUuid = z.uuid({ error: "Selecione uma opção." });
 
-/** Converte valores monetários digitados em pt-BR ("1.234,56") ou com ponto decimal. */
+/**
+ * Converte valores monetários digitados em pt-BR ("1.234,56", "15.000") ou com ponto
+ * decimal ("1234.5"). Sem vírgula, pontos em grupos de três dígitos são separadores de milhar.
+ * Retorna `null` para vazio e `NaN` para formato inválido.
+ */
 export function parseMoney(value: string): number | null {
   const trimmed = value.trim().replace(/^R\$\s*/i, "");
   if (trimmed === "") return null;
-  const normalized = trimmed.includes(",") ? trimmed.replace(/\./g, "").replace(",", ".") : trimmed;
+  const normalized = trimmed.includes(",")
+    ? trimmed.replace(/\./g, "").replace(",", ".")
+    : /^-?\d{1,3}(\.\d{3})+$/.test(trimmed)
+      ? trimmed.replace(/\./g, "")
+      : trimmed;
   if (!/^-?\d+(\.\d{1,2})?$/.test(normalized)) return Number.NaN;
   return Number(normalized);
 }

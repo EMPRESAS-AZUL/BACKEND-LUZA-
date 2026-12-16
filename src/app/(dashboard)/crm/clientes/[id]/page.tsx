@@ -133,7 +133,7 @@ export default async function ClientDetailPage({ params }: PageProps<"/crm/clien
               <CardTitle>Oportunidades</CardTitle>
               {can(auth.user, "deals:create") ? (
                 <Button asChild size="sm">
-                  <Link href={`/crm/oportunidades/nova?cliente=${client.id}`}>
+                  <Link href={`/crm/oportunidades/nova?cliente=${client.id}`} aria-label="Nova oportunidade">
                     <Plus /> Nova
                   </Link>
                 </Button>
