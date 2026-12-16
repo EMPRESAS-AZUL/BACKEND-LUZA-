@@ -56,6 +56,7 @@ export const DEFAULT_PIPELINE = {
   ],
 } as const;
 
+// Mantida em sincronia com `COMPANY_PROFILE_SETTING_KEY` em src/features/settings/company-profile.ts.
 export const COMPANY_PROFILE_SETTING_KEY = "company.profile";
 
 export const DEFAULT_COMPANY_PROFILE = {

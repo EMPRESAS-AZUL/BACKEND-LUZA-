@@ -6,6 +6,7 @@ import type {
   DealStatus,
   LeadStatus,
   PersonType,
+  StageKind,
 } from "@/generated/prisma/enums";
 
 /** Rótulos e tons de exibição dos enums do CRM (isomórfico). */
@@ -56,4 +57,30 @@ export const ACTIVITY_STATUS: Record<ActivityStatus, { label: string; tone: Badg
 
 export function enumOptions<K extends string>(record: Record<K, { label: string }>, keys?: readonly K[]) {
   return (keys ?? (Object.keys(record) as K[])).map((value) => ({ value, label: record[value].label }));
+}
+
+export const STAGE_KIND: Record<StageKind, { label: string; tone: BadgeTone }> = {
+  OPEN: { label: "Em andamento", tone: "neutral" },
+  WON: { label: "Ganho", tone: "success" },
+  LOST: { label: "Perdido", tone: "danger" },
+};
+
+/**
+ * Cor de identificação de cada etapa (apenas um marcador visual ao lado do nome; nunca o único
+ * meio de distinguir etapas). Classes literais para o Tailwind detectá-las.
+ */
+export const STAGE_COLOR_CLASS: Record<string, { dot: string; label: string }> = {
+  slate: { dot: "bg-slate-400", label: "Cinza" },
+  blue: { dot: "bg-blue-500", label: "Azul" },
+  indigo: { dot: "bg-indigo-500", label: "Índigo" },
+  violet: { dot: "bg-violet-500", label: "Violeta" },
+  amber: { dot: "bg-amber-500", label: "Âmbar" },
+  orange: { dot: "bg-orange-500", label: "Laranja" },
+  green: { dot: "bg-green-600", label: "Verde" },
+  red: { dot: "bg-red-600", label: "Vermelho" },
+  teal: { dot: "bg-teal-500", label: "Turquesa" },
+};
+
+export function stageDotClass(color: string | null | undefined): string {
+  return (color && STAGE_COLOR_CLASS[color]?.dot) || "bg-ink-3";
 }
