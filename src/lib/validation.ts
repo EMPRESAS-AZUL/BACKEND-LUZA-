@@ -116,3 +116,24 @@ export const percentField = z.coerce
   .int("Use um número inteiro.")
   .min(0, "Mínimo 0.")
   .max(100, "Máximo 100.");
+
+/** URL http(s) opcional (ex.: site da empresa). */
+export const optionalUrl = z
+  .string()
+  .trim()
+  .max(300, tooLong(300))
+  .optional()
+  .transform((value) => (value ? value : null))
+  .refine((value) => value === null || /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(value), "Informe um endereço iniciado por http:// ou https://.");
+
+/** Percentual opcional: vazio significa "usar o padrão". */
+export const optionalPercent = z
+  .union([z.string(), z.number()])
+  .optional()
+  .transform((value) => (value === undefined || value === "" ? null : Number(value)))
+  .refine((value) => value === null || (Number.isInteger(value) && value >= 0 && value <= 100), "Informe um inteiro entre 0 e 100.");
+
+export const BRAZIL_STATES = [
+  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
+  "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+] as const;

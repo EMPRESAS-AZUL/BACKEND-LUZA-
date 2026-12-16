@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { optionalDocument, optionalEmail, optionalPhone, optionalText, requiredText } from "@/lib/validation";
+import { optionalDocument, optionalEmail, optionalPhone, optionalText, optionalUrl, requiredText } from "@/lib/validation";
 
 /** Perfil institucional da empresa (setting `company.profile`). */
 export const companyProfileSchema = z.object({
@@ -8,12 +8,7 @@ export const companyProfileSchema = z.object({
   document: optionalDocument("CNPJ"),
   email: optionalEmail,
   phone: optionalPhone,
-  website: z
-    .string()
-    .trim()
-    .max(200, "Use no máximo 200 caracteres.")
-    .refine((value) => value === "" || /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(value), "Informe um endereço iniciado por http:// ou https://.")
-    .transform((value) => (value === "" ? null : value)),
+  website: optionalUrl,
 });
 
 export type CompanyProfileInput = z.input<typeof companyProfileSchema>;
