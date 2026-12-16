@@ -1,0 +1,653 @@
+// =============================================================================
+// LuzIA — modelo relacional
+//
+// Convenções:
+// - Modelos em PascalCase; tabelas e colunas em snake_case (@@map / @map).
+// - Identificadores UUID v7 (ordenáveis no tempo) para entidades expostas.
+// - Números sequenciais legíveis (`number`) para registros comerciais.
+// - Datas sempre com fuso (timestamptz). Valores monetários em numeric(14,2).
+// - Registros empresariais importantes usam exclusão lógica (`deleted_at`).
+// - Usuários nunca são removidos fisicamente (preserva auditoria e histórico).
+//
+// Documentação completa: docs/database.md
+// =============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// Enumerações
+// -----------------------------------------------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum DensityPreference {
+  COMFORTABLE
+  COMPACT
+}
+
+enum PersonType {
+  INDIVIDUAL // Pessoa física
+  COMPANY // Pessoa jurídica
+}
+
+enum LeadStatus {
+  NEW
+  IN_CONTACT
+  QUALIFIED
+  UNQUALIFIED
+  CONVERTED
+  DISCARDED
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum StageKind {
+  OPEN
+  WON
+  LOST
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+enum ActivityType {
+  CALL
+  MEETING
+  EMAIL
+  FOLLOW_UP
+  CALLBACK
+  TASK
+}
+
+enum ActivityStatus {
+  PENDING
+  DONE
+  CANCELED
+}
+
+// -----------------------------------------------------------------------------
+// Identidade, acesso e sessões
+// -----------------------------------------------------------------------------
+
+model Department {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users User[]
+
+  @@map("departments")
+}
+
+model User {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  name              String     @db.VarChar(160)
+  /// Sempre armazenado em minúsculas (normalizado pela camada de serviço).
+  email             String     @unique @db.VarChar(254)
+  passwordHash      String     @map("password_hash") @db.VarChar(255)
+  phone             String?    @db.VarChar(32)
+  jobTitle          String?    @map("job_title") @db.VarChar(120)
+  departmentId      String?    @map("department_id") @db.Uuid
+  status            UserStatus @default(ACTIVE)
+  hiredAt           DateTime?  @map("hired_at") @db.Date
+  responsibilities  String?    @db.Text
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt DateTime?  @map("password_changed_at") @db.Timestamptz(3)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  department    Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  roles         UserRole[]      @relation("UserRoleUser")
+  grantedRoles  UserRole[]      @relation("UserRoleGrantedBy")
+  sessions      Session[]
+  preference    UserPreference?
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  settings      SystemSetting[]
+
+  ownedLeads     Lead[] @relation("LeadOwner")
+  createdLeads   Lead[] @relation("LeadCreatedBy")
+  convertedLeads Lead[] @relation("LeadConvertedBy")
+
+  ownedClients   Client[] @relation("ClientOwner")
+  createdClients Client[] @relation("ClientCreatedBy")
+
+  ownedDeals        Deal[]            @relation("DealOwner")
+  createdDeals      Deal[]            @relation("DealCreatedBy")
+  dealStageChanges  DealStageChange[]
+  ownedActivities   Activity[]        @relation("ActivityOwner")
+  createdActivities Activity[]        @relation("ActivityCreatedBy")
+  notes             Note[]
+
+  @@index([status])
+  @@index([departmentId])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  /// Identificador estável usado no código (ex.: "superadmin", "sales").
+  key         String   @unique @db.VarChar(60)
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  /// Funções de sistema não podem ser excluídas nem renomeadas pela interface.
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  /// Formato "<recurso>:<ação>" (ex.: "leads:create"). Catálogo em src/core/permissions/catalog.ts
+  key         String   @unique @db.VarChar(100)
+  module      String   @db.VarChar(60)
+  resource    String   @db.VarChar(60)
+  action      String   @db.VarChar(40)
+  description String   @db.VarChar(300)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  roles RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId      String   @map("user_id") @db.Uuid
+  roleId      String   @map("role_id") @db.Uuid
+  grantedById String?  @map("granted_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User  @relation("UserRoleUser", fields: [userId], references: [id], onDelete: Cascade)
+  role      Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  grantedBy User? @relation("UserRoleGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model Session {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  /// SHA-256 (hex) do token. O token em si só existe no cookie do navegador.
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  userId     String    @map("user_id") @db.Uuid
+  ipAddress  String?   @map("ip_address") @db.VarChar(64)
+  userAgent  String?   @map("user_agent") @db.VarChar(512)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Registro de tentativas de login, usado para limitar abusos (força bruta).
+model LoginAttempt {
+  id        BigInt   @id @default(autoincrement())
+  email     String   @db.VarChar(254)
+  ipAddress String?  @map("ip_address") @db.VarChar(64)
+  success   Boolean
+  reason    String?  @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([email, createdAt])
+  @@index([ipAddress, createdAt])
+  @@index([createdAt])
+  @@map("login_attempts")
+}
+
+model UserPreference {
+  userId       String            @id @map("user_id") @db.Uuid
+  theme        ThemePreference   @default(SYSTEM)
+  density      DensityPreference @default(COMFORTABLE)
+  navCollapsed Boolean           @default(false) @map("nav_collapsed")
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+// -----------------------------------------------------------------------------
+// Auditoria, notificações e configurações
+// -----------------------------------------------------------------------------
+
+/// Trilha de auditoria somente inclusão. Um gatilho no banco impede UPDATE/DELETE
+/// (ver migration inicial). Nunca armazenar senhas, tokens ou segredos aqui.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @map("actor_id") @db.Uuid
+  /// Ex.: "auth.login", "lead.created", "deal.stage_changed".
+  action     String   @db.VarChar(80)
+  entityType String   @map("entity_type") @db.VarChar(60)
+  entityId   String?  @map("entity_id") @db.VarChar(64)
+  summary    String?  @db.VarChar(500)
+  /// Diferença de campos { campo: { from, to } } — sem dados sensíveis.
+  changes    Json?
+  metadata   Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  userAgent  String?  @map("user_agent") @db.VarChar(512)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String    @db.VarChar(60)
+  title     String    @db.VarChar(200)
+  body      String?   @db.VarChar(1000)
+  /// Caminho interno da aplicação (ex.: "/crm/leads/<id>").
+  link      String?   @db.VarChar(500)
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model SystemSetting {
+  key         String   @id @db.VarChar(100)
+  value       Json
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
+}
+
+// -----------------------------------------------------------------------------
+// CRM — cadastros configuráveis
+// -----------------------------------------------------------------------------
+
+model LeadSource {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique @db.VarChar(80)
+  description String?  @db.VarChar(300)
+  active      Boolean  @default(true)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  leads   Lead[]
+  clients Client[]
+
+  @@map("lead_sources")
+}
+
+model Segment {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique @db.VarChar(80)
+  description String?  @db.VarChar(300)
+  active      Boolean  @default(true)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  leads   Lead[]
+  clients Client[]
+
+  @@map("segments")
+}
+
+// -----------------------------------------------------------------------------
+// CRM — leads, clientes, contatos e endereços
+// -----------------------------------------------------------------------------
+
+model Lead {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  number        Int        @unique @default(autoincrement())
+  name          String     @db.VarChar(160)
+  companyName   String?    @map("company_name") @db.VarChar(200)
+  /// CPF (11) ou CNPJ (14) — somente dígitos.
+  document      String?    @db.VarChar(14)
+  email         String?    @db.VarChar(254)
+  phone         String?    @db.VarChar(32)
+  whatsapp      String?    @db.VarChar(32)
+  sourceId      String?    @map("source_id") @db.Uuid
+  segmentId     String?    @map("segment_id") @db.Uuid
+  interest      String?    @db.Text
+  ownerId       String?    @map("owner_id") @db.Uuid
+  status        LeadStatus @default(NEW)
+  receivedAt    DateTime   @default(now()) @map("received_at") @db.Timestamptz(3)
+  notes         String?    @db.Text
+  discardReason String?    @map("discard_reason") @db.VarChar(500)
+  convertedAt   DateTime?  @map("converted_at") @db.Timestamptz(3)
+  convertedById String?    @map("converted_by_id") @db.Uuid
+  clientId      String?    @map("client_id") @db.Uuid
+  createdById   String     @map("created_by_id") @db.Uuid
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  source      LeadSource? @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  segment     Segment?    @relation(fields: [segmentId], references: [id], onDelete: Restrict)
+  owner       User?       @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  convertedBy User?       @relation("LeadConvertedBy", fields: [convertedById], references: [id], onDelete: Restrict)
+  client      Client?     @relation("LeadClient", fields: [clientId], references: [id], onDelete: Restrict)
+  createdBy   User        @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  deals      Deal[]
+  activities Activity[]
+  noteItems  Note[]
+
+  @@index([status, deletedAt])
+  @@index([ownerId])
+  @@index([sourceId])
+  @@index([segmentId])
+  @@index([clientId])
+  @@index([email])
+  @@index([document])
+  @@index([receivedAt])
+  @@map("leads")
+}
+
+model Client {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  number      Int          @unique @default(autoincrement())
+  type        PersonType
+  /// Nome completo (PF) ou razão social (PJ).
+  name        String       @db.VarChar(200)
+  /// Nome fantasia (PJ).
+  tradeName   String?      @map("trade_name") @db.VarChar(200)
+  /// CPF (11) ou CNPJ (14) — somente dígitos. Único, inclusive entre excluídos.
+  document    String?      @unique @db.VarChar(14)
+  email       String?      @db.VarChar(254)
+  phone       String?      @db.VarChar(32)
+  whatsapp    String?      @db.VarChar(32)
+  website     String?      @db.VarChar(300)
+  segmentId   String?      @map("segment_id") @db.Uuid
+  sourceId    String?      @map("source_id") @db.Uuid
+  ownerId     String?      @map("owner_id") @db.Uuid
+  status      ClientStatus @default(ACTIVE)
+  notes       String?      @db.Text
+  createdById String       @map("created_by_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  segment   Segment?    @relation(fields: [segmentId], references: [id], onDelete: Restrict)
+  source    LeadSource? @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  owner     User?       @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy User        @relation("ClientCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  contacts    ClientContact[]
+  addresses   ClientAddress[]
+  originLeads Lead[]          @relation("LeadClient")
+  deals       Deal[]
+  activities  Activity[]
+  noteItems   Note[]
+
+  @@index([status, deletedAt])
+  @@index([ownerId])
+  @@index([segmentId])
+  @@index([sourceId])
+  @@index([email])
+  @@index([name])
+  @@map("clients")
+}
+
+model ClientContact {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  clientId        String   @map("client_id") @db.Uuid
+  name            String   @db.VarChar(160)
+  position        String?  @db.VarChar(120)
+  email           String?  @db.VarChar(254)
+  phone           String?  @db.VarChar(32)
+  whatsapp        String?  @db.VarChar(32)
+  isPrimary       Boolean  @default(false) @map("is_primary")
+  isDecisionMaker Boolean  @default(false) @map("is_decision_maker")
+  notes           String?  @db.VarChar(1000)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@index([email])
+  @@map("client_contacts")
+}
+
+model ClientAddress {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  clientId   String   @map("client_id") @db.Uuid
+  label      String   @default("Principal") @db.VarChar(60)
+  zipCode    String   @map("zip_code") @db.VarChar(8)
+  street     String   @db.VarChar(200)
+  number     String   @db.VarChar(20)
+  complement String?  @db.VarChar(120)
+  district   String   @db.VarChar(120)
+  city       String   @db.VarChar(120)
+  state      String   @db.Char(2)
+  country    String   @default("BR") @db.Char(2)
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_addresses")
+}
+
+// -----------------------------------------------------------------------------
+// CRM — pipeline comercial e oportunidades
+// -----------------------------------------------------------------------------
+
+model Pipeline {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  isDefault   Boolean  @default(false) @map("is_default")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  stages PipelineStage[]
+  deals  Deal[]
+
+  @@map("pipelines")
+}
+
+model PipelineStage {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  pipelineId  String    @map("pipeline_id") @db.Uuid
+  name        String    @db.VarChar(80)
+  position    Int
+  kind        StageKind @default(OPEN)
+  /// Probabilidade padrão (0–100) aplicada às oportunidades que entram na etapa.
+  probability Int       @default(0)
+  color       String?   @db.VarChar(20)
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  pipeline    Pipeline          @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  deals       Deal[]
+  changesFrom DealStageChange[] @relation("StageChangeFrom")
+  changesTo   DealStageChange[] @relation("StageChangeTo")
+
+  @@unique([pipelineId, name])
+  @@index([pipelineId, position])
+  @@map("pipeline_stages")
+}
+
+model Deal {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  number            Int        @unique @default(autoincrement())
+  title             String     @db.VarChar(200)
+  pipelineId        String     @map("pipeline_id") @db.Uuid
+  stageId           String     @map("stage_id") @db.Uuid
+  /// Uma oportunidade pertence a um cliente ou, antes da conversão, a um lead.
+  clientId          String?    @map("client_id") @db.Uuid
+  leadId            String?    @map("lead_id") @db.Uuid
+  ownerId           String?    @map("owner_id") @db.Uuid
+  /// Produto/agente de interesse (texto livre até a Fase 4, quando o catálogo de agentes existir).
+  productInterest   String?    @map("product_interest") @db.VarChar(200)
+  value             Decimal    @default(0) @db.Decimal(14, 2)
+  probability       Int        @default(0)
+  expectedCloseDate DateTime?  @map("expected_close_date") @db.Date
+  status            DealStatus @default(OPEN)
+  /// Ordenação do cartão dentro da coluna do Kanban.
+  position          Float      @default(0)
+  stageEnteredAt    DateTime   @default(now()) @map("stage_entered_at") @db.Timestamptz(3)
+  closedAt          DateTime?  @map("closed_at") @db.Timestamptz(3)
+  lostReason        String?    @map("lost_reason") @db.VarChar(500)
+  description       String?    @db.Text
+  createdById       String     @map("created_by_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  pipeline  Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Restrict)
+  stage     PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  client    Client?       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  lead      Lead?         @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  owner     User?         @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy User          @relation("DealCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  stageChanges DealStageChange[]
+  activities   Activity[]
+  noteItems    Note[]
+
+  @@index([stageId, position])
+  @@index([pipelineId, status, deletedAt])
+  @@index([ownerId])
+  @@index([clientId])
+  @@index([leadId])
+  @@index([expectedCloseDate])
+  @@map("deals")
+}
+
+/// Histórico de movimentação das oportunidades entre etapas.
+model DealStageChange {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  dealId      String   @map("deal_id") @db.Uuid
+  fromStageId String?  @map("from_stage_id") @db.Uuid
+  toStageId   String   @map("to_stage_id") @db.Uuid
+  changedById String?  @map("changed_by_id") @db.Uuid
+  changedAt   DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  deal      Deal           @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromStage PipelineStage? @relation("StageChangeFrom", fields: [fromStageId], references: [id], onDelete: Restrict)
+  toStage   PipelineStage  @relation("StageChangeTo", fields: [toStageId], references: [id], onDelete: Restrict)
+  changedBy User?          @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([dealId, changedAt])
+  @@map("deal_stage_changes")
+}
+
+// -----------------------------------------------------------------------------
+// CRM — atividades comerciais, tarefas e anotações
+// -----------------------------------------------------------------------------
+
+model Activity {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  type        ActivityType
+  subject     String         @db.VarChar(200)
+  description String?        @db.Text
+  dueAt       DateTime?      @map("due_at") @db.Timestamptz(3)
+  status      ActivityStatus @default(PENDING)
+  completedAt DateTime?      @map("completed_at") @db.Timestamptz(3)
+  ownerId     String         @map("owner_id") @db.Uuid
+  leadId      String?        @map("lead_id") @db.Uuid
+  clientId    String?        @map("client_id") @db.Uuid
+  dealId      String?        @map("deal_id") @db.Uuid
+  createdById String         @map("created_by_id") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner     User    @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy User    @relation("ActivityCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  lead      Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  client    Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deal      Deal?   @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status, dueAt])
+  @@index([status, dueAt])
+  @@index([leadId])
+  @@index([clientId])
+  @@index([dealId])
+  @@map("activities")
+}
+
+model Note {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  body      String   @db.Text
+  authorId  String   @map("author_id") @db.Uuid
+  leadId    String?  @map("lead_id") @db.Uuid
+  clientId  String?  @map("client_id") @db.Uuid
+  dealId    String?  @map("deal_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  author User    @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  lead   Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deal   Deal?   @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+  @@index([clientId, createdAt])
+  @@index([dealId, createdAt])
+  @@map("notes")
+}
