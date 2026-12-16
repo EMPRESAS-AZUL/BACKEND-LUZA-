@@ -18,6 +18,11 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  logging: {
+    // Em desenvolvimento o Next registra os argumentos de cada Server Function no terminal,
+    // o que exporia senhas e tokens enviados por formulários. Desativado de propósito.
+    serverFunctions: false,
+  },
   // Módulo nativo: deve ser carregado pelo Node.js, não empacotado.
   serverExternalPackages: ["@node-rs/argon2"],
   turbopack: {

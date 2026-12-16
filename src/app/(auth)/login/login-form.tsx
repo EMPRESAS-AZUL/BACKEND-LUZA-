@@ -1,9 +1,9 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
+import { formResolver } from "@/components/forms/action-form";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ export function LoginForm({ next }: { next: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const form = useForm<LoginInput>({
-    resolver: zodResolver(loginSchema),
+    resolver: formResolver<LoginInput>(loginSchema),
     defaultValues: { email: "", password: "" },
   });
 
