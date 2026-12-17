@@ -1,10 +1,7 @@
 import "server-only";
 import Link from "next/link";
 import type { AuthUser } from "@/core/auth/types";
-import { scopedDb } from "@/core/database/tenant";
-import { can } from "@/core/permissions/access";
-import { getCreditOverview } from "@/features/credits/queries";
-import { countOpenTickets } from "@/features/support/queries";
+import { getOrganizationSummary } from "./queries";
 
 const WHATSAPP_LABEL = {
   NOT_CONNECTED: "Não conectado",
@@ -15,22 +12,15 @@ const WHATSAPP_LABEL = {
 
 /** Resumo da empresa cliente no Início: só números reais do banco, por permissão. */
 export async function OrganizationSummary({ user }: { user: AuthUser }) {
-  if (user.organization.kind !== "CUSTOMER") return null;
-  const client = scopedDb(user);
-  const [agents, activeAgents, credits, tickets, channel, knowledge] = await Promise.all([
-    can(user, "org_agents:read") ? client.organizationAgent.count() : null,
-    can(user, "org_agents:read") ? client.organizationAgent.count({ where: { status: "ACTIVE" } }) : null,
-    can(user, "credits:read") ? getCreditOverview(user) : null,
-    can(user, "support:read") ? countOpenTickets(user) : null,
-    can(user, "whatsapp:read") ? client.whatsAppChannel.findFirst({ select: { status: true } }) : null,
-    can(user, "knowledge:manage") ? client.knowledgeEntry.count({ where: { active: true } }) : null,
-  ]);
+  const summary = await getOrganizationSummary(user);
+  if (!summary) return null;
+  const { agents, credits, openTickets, whatsappStatus, knowledgeEntries } = summary;
   const tiles = [
-    agents !== null && { label: "Agentes ativas", value: `${activeAgents} de ${agents}`, href: "/agentes" },
+    agents && { label: "Agentes ativas", value: `${agents.active} de ${agents.total}`, href: "/agentes" },
     credits && { label: "Créditos", value: String(credits.balance), hint: `${credits.freeRemaining} edições grátis no mês`, href: "/ia/creditos" },
-    tickets !== null && { label: "Chamados em aberto", value: String(tickets), href: "/suporte" },
-    can(user, "whatsapp:read") && { label: "WhatsApp", value: WHATSAPP_LABEL[channel?.status ?? "NOT_CONNECTED"], href: "/whatsapp" },
-    knowledge !== null && { label: "Base de conhecimento", value: `${knowledge} informações`, href: "/ia/conhecimento" },
+    openTickets !== null && { label: "Chamados em aberto", value: String(openTickets), href: "/suporte" },
+    whatsappStatus && { label: "WhatsApp", value: WHATSAPP_LABEL[whatsappStatus], href: "/whatsapp" },
+    knowledgeEntries !== null && { label: "Base de conhecimento", value: `${knowledgeEntries} informações`, href: "/ia/conhecimento" },
   ].filter(Boolean) as { label: string; value: string; hint?: string; href: string }[];
   if (tiles.length === 0) return null;
 

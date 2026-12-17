@@ -22,8 +22,19 @@ import type { AuthUser } from "./types";
  * Toda página, Server Action e Route Handler protegidos passam por aqui.
  * O resultado é memorizado por requisição com `cache` do React.
  */
+/**
+ * Token da sessão: cabeçalho `Authorization: Bearer` (API usada pelo frontend separado,
+ * chamada de servidor para servidor) ou, na ausência dele, o cookie de sessão.
+ * O token Bearer nunca é enviado automaticamente pelo navegador, então não abre brecha de CSRF.
+ */
+export async function getSessionToken(): Promise<string | undefined> {
+  const authorization = (await headers()).get("authorization");
+  const bearer = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  return bearer ?? (await getSessionCookie());
+}
+
 export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
-  const token = await getSessionCookie();
+  const token = await getSessionToken();
   if (!token) return null;
 
   const validation = await validateSessionToken(token);

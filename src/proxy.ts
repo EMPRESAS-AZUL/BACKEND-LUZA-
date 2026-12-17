@@ -12,7 +12,7 @@ import { LOGIN_PATH, PATHNAME_HEADER, SESSION_COOKIE_NAMES } from "@/core/auth/c
  *    Server Actions já possuem verificação de Origin nativa do Next.js.
  */
 
-const PUBLIC_PATHS = [LOGIN_PATH, "/api/health"];
+const PUBLIC_PATHS = [LOGIN_PATH, "/api/health", "/api/v1/auth/login"];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function isPublicPath(pathname: string): boolean {
@@ -21,6 +21,11 @@ function isPublicPath(pathname: string): boolean {
 
 function hasSessionCookie(request: NextRequest): boolean {
   return SESSION_COOKIE_NAMES.some((name) => Boolean(request.cookies.get(name)?.value));
+}
+
+/** API do frontend separado: a sessão chega como `Authorization: Bearer <token>`. */
+function hasBearerToken(request: NextRequest): boolean {
+  return /^Bearer\s+\S+$/i.test(request.headers.get("authorization") ?? "");
 }
 
 function buildContentSecurityPolicy(nonce: string, isHttps: boolean): string {
@@ -62,15 +67,15 @@ export function proxy(request: NextRequest) {
 
   if (isApi && !SAFE_METHODS.has(request.method) && !isSameOrigin(request)) {
     return NextResponse.json(
-      { error: { code: "FORBIDDEN", message: "Origem da requisição não permitida." } },
+      { ok: false, error: { code: "FORBIDDEN", message: "Origem da requisição não permitida." } },
       { status: 403 },
     );
   }
 
-  if (!isPublicPath(pathname) && !hasSessionCookie(request)) {
+  if (!isPublicPath(pathname) && !hasSessionCookie(request) && !(isApi && hasBearerToken(request))) {
     if (isApi) {
       return NextResponse.json(
-        { error: { code: "UNAUTHENTICATED", message: "Autenticação necessária." } },
+        { ok: false, error: { code: "UNAUTHENTICATED", message: "Autenticação necessária." } },
         { status: 401 },
       );
     }

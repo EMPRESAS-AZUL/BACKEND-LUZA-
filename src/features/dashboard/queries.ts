@@ -3,6 +3,8 @@ import { scopedDb } from "@/core/database/tenant";
 import { can, ownershipScope } from "@/core/permissions/access";
 import type { AuthUser } from "@/core/auth/types";
 import { ownedWhere } from "@/features/crm/shared/scope";
+import { getCreditOverview } from "@/features/credits/queries";
+import { countOpenTickets } from "@/features/support/queries";
 
 /**
  * Indicadores do painel inicial. Todos os números são calculados a partir dos
@@ -130,3 +132,29 @@ export async function getDashboardData(user: AuthUser, now = new Date()) {
 }
 
 export type DashboardData = Awaited<ReturnType<typeof getDashboardData>>;
+
+/**
+ * Resumo da empresa cliente no Início: só números reais do banco, por permissão.
+ * Cada campo é `null` quando o usuário não pode vê-lo; equipe interna recebe `null`.
+ */
+export async function getOrganizationSummary(user: AuthUser) {
+  if (user.organization.kind !== "CUSTOMER") return null;
+  const client = scopedDb(user);
+  const [agents, activeAgents, credits, openTickets, channel, knowledgeEntries] = await Promise.all([
+    can(user, "org_agents:read") ? client.organizationAgent.count() : null,
+    can(user, "org_agents:read") ? client.organizationAgent.count({ where: { status: "ACTIVE" } }) : null,
+    can(user, "credits:read") ? getCreditOverview(user) : null,
+    can(user, "support:read") ? countOpenTickets(user) : null,
+    can(user, "whatsapp:read") ? client.whatsAppChannel.findFirst({ select: { status: true } }) : null,
+    can(user, "knowledge:manage") ? client.knowledgeEntry.count({ where: { active: true } }) : null,
+  ]);
+  return {
+    agents: agents === null ? null : { total: agents, active: activeAgents ?? 0 },
+    credits: credits ? { balance: credits.balance, freeRemaining: credits.freeRemaining } : null,
+    openTickets,
+    whatsappStatus: can(user, "whatsapp:read") ? (channel?.status ?? "NOT_CONNECTED") : null,
+    knowledgeEntries,
+  };
+}
+
+export type OrganizationSummaryData = Awaited<ReturnType<typeof getOrganizationSummary>>;
