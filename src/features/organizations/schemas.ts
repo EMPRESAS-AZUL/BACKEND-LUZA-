@@ -28,8 +28,9 @@ export const organizationSchema = z.object({
     .optional()
     .transform((value) => value || null),
   phone: optionalText(32),
+  // "" primeiro: com o número primeiro, o coerce transformava o campo vazio em 0 (nenhuma edição grátis).
   freeEditsPerMonth: z
-    .union([z.coerce.number().int().min(0).max(1000), z.literal("")])
+    .union([z.literal(""), z.coerce.number().int().min(0).max(1000)])
     .optional()
     .transform((value) => (value === "" || value === undefined ? null : value)),
 });

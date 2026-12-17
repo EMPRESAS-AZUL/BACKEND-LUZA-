@@ -134,7 +134,10 @@ export function AgentChat({
   const [pending, startTransition] = useTransition();
   const bottom = useRef<HTMLDivElement>(null);
 
-  useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [messages.length]);
+  // Corpo em bloco: nos navegadores novos scrollIntoView devolve uma Promise, que o React tomaria por função de limpeza.
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
 
   function send() {
     const value = text.trim();
