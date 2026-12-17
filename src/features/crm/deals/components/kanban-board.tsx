@@ -57,11 +57,17 @@ type PendingMove = { dealId: string; stageId: string; afterId: string | null; be
 const buildItems = (columns: KanbanColumn[]): Items => Object.fromEntries(columns.map((column) => [column.id, column.deals.map((deal) => deal.id)]));
 const buildDeals = (columns: KanbanColumn[]) => new Map(columns.flatMap((column) => column.deals.map((deal) => [deal.id, deal] as const)));
 
-function DealCardView({ deal, dragging = false }: { deal: KanbanDeal; dragging?: boolean }) {
+/**
+ * `withActions` reserva espaço à direita do título para os botões "Mover para" e
+ * "Arrastar", que ficam sobrepostos ao cartão (posição absoluta) — sem isso, títulos
+ * longos passam por baixo dos botões.
+ */
+function DealCardView({ deal, dragging = false, withActions = false }: { deal: KanbanDeal; dragging?: boolean; withActions?: boolean }) {
   const counterpart = deal.client?.name ?? deal.lead?.name;
   return (
     <div className={cn("rounded-control border border-line bg-panel p-3 shadow-xs", dragging && "shadow-pop ring-1 ring-gold-mark")}>
-      <Link href={`/crm/oportunidades/${deal.id}`} className="block text-sm font-medium text-ink hover:underline" draggable={false}>
+      <Link href={`/crm/oportunidades/${deal.id}`} className={cn("block text-sm font-medium text-ink hover:underline", withActions && "pr-16")}
+        draggable={false}>
         {deal.title}
       </Link>
       <p className="mt-0.5 truncate text-xs text-ink-3">
@@ -102,7 +108,7 @@ function SortableDealCard({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn("group relative motion-reduce:transition-none", isDragging && "opacity-40")}
     >
-      <DealCardView deal={deal} />
+      <DealCardView deal={deal} withActions={canMove} />
       {canMove ? (
         <div className="absolute top-2 right-2 flex items-center gap-0.5">
           <DropdownMenu>
@@ -355,7 +361,7 @@ export function KanbanBoard({ columns, canMove, closedDays }: { columns: KanbanC
             );
           })}
         </div>
-        <DragOverlay dropAnimation={null}>{activeDeal ? <DealCardView deal={activeDeal} dragging /> : null}</DragOverlay>
+        <DragOverlay dropAnimation={null}>{activeDeal ? <DealCardView deal={activeDeal} dragging withActions /> : null}</DragOverlay>
       </DndContext>
 
       <Dialog open={pendingLoss !== null} onOpenChange={(open) => !open && cancelLoss()}>
