@@ -12,8 +12,8 @@ export function stringParam(params: RawSearchParams, key: string, max = 120): st
   return value ? value.slice(0, max) : undefined;
 }
 
-export function pageParam(params: RawSearchParams): number {
-  const page = Number(stringParam(params, "pagina"));
+export function pageParam(params: RawSearchParams, key = "pagina"): number {
+  const page = Number(stringParam(params, key));
   return Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1;
 }
 

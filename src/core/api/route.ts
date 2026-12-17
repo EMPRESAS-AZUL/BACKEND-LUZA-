@@ -4,8 +4,9 @@ import { getCurrentUser } from "@/core/auth/current-user";
 import type { AuthUser } from "@/core/auth/types";
 import { AppError, errors, HTTP_STATUS_BY_CODE } from "@/core/errors/app-error";
 import { toActionError } from "@/core/errors/run-action";
-import { assertCan } from "@/core/permissions/access";
+import { assertCan, canAny } from "@/core/permissions/access";
 import type { PermissionKey } from "@/core/permissions/catalog";
+import { isUuid, type RawSearchParams } from "@/lib/search-params";
 
 /**
  * API REST v1 — consumida pelo frontend separado (FRONTEND-LUZA), de servidor para servidor.
@@ -56,4 +57,28 @@ export async function readJson(request: Request): Promise<unknown> {
   } catch {
     return {};
   }
+}
+
+/** Exige ao menos uma das permissões (ex.: listas auxiliares usadas por várias telas). */
+export async function requireApiAnyPermission(permissions: readonly PermissionKey[]): Promise<AuthUser> {
+  const user = await requireApiUser();
+  if (!canAny(user, permissions)) throw errors.forbidden();
+  return user;
+}
+
+/** Parâmetros de busca no mesmo formato das páginas, para reaproveitar os leitores de `@/lib/search-params`. */
+export function queryOf(request: Request): RawSearchParams {
+  return Object.fromEntries(new URL(request.url).searchParams);
+}
+
+/** Id de rota: fora do formato UUID responde 404 (como as páginas fazem com `notFound()`). */
+export function routeId(value: string, entity = "Registro"): string {
+  if (!isUuid(value)) throw errors.notFound(entity);
+  return value;
+}
+
+/** Resultado de consulta de detalhe: ausente (ou fora do escopo) vira 404. */
+export function found<T>(value: T | null | undefined, entity = "Registro"): T {
+  if (value === null || value === undefined) throw errors.notFound(entity);
+  return value;
 }
