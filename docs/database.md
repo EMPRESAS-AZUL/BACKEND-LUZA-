@@ -48,6 +48,15 @@ PostgreSQL 16 com Prisma 7 (gerador `prisma-client`, saída em `src/generated/pr
 A posição dos cartões no Kanban é um número de ponto flutuante calculado entre os vizinhos
 (`afterId`/`beforeId`), o que evita reescrever a coluna inteira a cada movimento.
 
+### Agentes IA
+| Tabela | Conteúdo |
+|---|---|
+| `agents` | Catálogo espelhado do cofre: slug (pasta da ficha), nome, setor, empresa, cabeçalho, onde atua, o que faz, dono humano, status e situação original, regras ativas, assuntos recebidos, ficha e data da ficha, versão, hash do conteúdo, `removed_from_source_at`. |
+| `agent_revisions` | Uma linha por versão de cada agente, com os campos importados e a diferença para a versão anterior. |
+| `agent_syncs` | Cada leitura do cofre: status, commit lido, autor (ou terminal), contagens e erro. |
+
+O texto das regras não é armazenado. Agentes nunca são apagadas pela sincronização.
+
 ## Migrations
 
 ```bash

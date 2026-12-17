@@ -12,6 +12,7 @@ export const MODULES = {
   dashboard: "Início",
   crm: "CRM / Comercial",
   team: "Equipe e usuários",
+  agents: "Agentes IA",
   settings: "Configurações",
   audit: "Auditoria",
 } as const;
@@ -76,6 +77,13 @@ export const PERMISSIONS = {
   "users:manage": { module: "team", description: "Cadastrar, editar e desativar colaboradores" },
   "roles:read": { module: "team", description: "Visualizar funções e permissões" },
   "roles:manage": { module: "team", description: "Criar funções e alterar permissões" },
+
+  // Agentes IA (catálogo espelhado do cofre; a LuzIA não executa agentes)
+  "agents:read": { module: "agents", description: "Visualizar o catálogo de agentes de IA, versões e integrações" },
+  "agents:sync": {
+    module: "agents",
+    description: "Sincronizar o catálogo de agentes com o cofre de conhecimento (somente leitura do cofre)",
+  },
 
   // Configurações
   "settings:read": { module: "settings", description: "Visualizar configurações da empresa" },
@@ -156,6 +164,7 @@ export const DEFAULT_ROLES: Record<string, RoleDefinition> = {
       "activities:delete",
       "activities:view_all",
       "crm_settings:manage",
+      "agents:read",
     ],
   },
   sales: {
@@ -171,17 +180,17 @@ export const DEFAULT_ROLES: Record<string, RoleDefinition> = {
   operations: {
     name: "Operacional",
     description: "Acompanha projetos e implantações.",
-    permissions: READ_ONLY_CLIENTS,
+    permissions: [...READ_ONLY_CLIENTS, "agents:read"],
   },
   support: {
     name: "Suporte",
     description: "Atende chamados e o pós-venda.",
-    permissions: READ_ONLY_CLIENTS,
+    permissions: [...READ_ONLY_CLIENTS, "agents:read"],
   },
   technical: {
     name: "Técnico",
     description: "Configura e integra agentes de IA nos clientes.",
-    permissions: READ_ONLY_CLIENTS,
+    permissions: [...READ_ONLY_CLIENTS, "agents:read", "agents:sync"],
   },
 };
 

@@ -15,8 +15,9 @@ exibir dados nem simular integrações.
 | Equipe — Usuários | Implementado | 1 |
 | Equipe — Funções e permissões (RBAC) | Implementado | 1 |
 | Configurações — Preferências, Empresa, CRM, Auditoria | Implementado | 1–3 |
-| Agentes IA — Catálogo, versões, vínculo com clientes | Planejado | 4 |
-| Agentes IA — Integrações | Planejado | 4 |
+| Agentes IA — Catálogo e versões (espelho do cofre cerebro-obsidian) | Implementado | 4 |
+| Agentes IA — Integrações (contratos e status real) | Implementado; só o cofre conectado | 4 |
+| Agentes IA — Vínculo de agentes com clientes | Planejado | 4 |
 | Projetos / Implantações | Planejado | 4 |
 | Suporte (chamados, SLA) | Planejado | 4 |
 | Comercial — Propostas (PDF) | Planejado | 5 |
@@ -90,12 +91,30 @@ O catálogo de permissões está em `src/core/permissions/catalog.ts`. Toda veri
 no servidor (páginas, Server Actions e rotas de API); a interface apenas oculta o que o
 usuário não pode usar.
 
+## Agentes IA (Fase 4)
+
+- **Catálogo** (`/agentes`): as agentes do Grupo Azul lidas do cofre `cerebro-obsidian` (pasta
+  `agentes/`). Fontes: `mapa-oficial-dos-agentes.md` (quem é quem, situação, "quem passa para
+  quem"), `README.md` (empresa, ficha, número de regras) e o cabeçalho de cada ficha.
+- **Ficha** (`/agentes/<slug>`): dados do cofre, assuntos encaminhados, origem (caminho e commit) e
+  histórico de versões com a diferença de cada campo.
+- **Sincronização:** botão "Sincronizar com o cofre" (permissão `agents:sync`) ou
+  `npm run agents:import`. Só lê o cofre; é idempotente; agente que sai do cofre fica marcada como
+  "fora do cofre", nunca é apagada.
+- **Integrações** (`/agentes/integracoes`): contratos `AgentRegistrySource`, `AgentRuntimeSource` e
+  `AgentRulesSource`, com status calculado no servidor. Hoje só o cofre está conectado; o Métricas
+  aparece como "não conectado".
+- **O que a LuzIA não faz:** não executa agentes, não altera regras, não fala com WhatsApp, Claude
+  ou Métricas e não importa o texto das regras (ele cita clientes; LGPD).
+- **Permissões:** `agents:read` (Gestor comercial, Operacional, Suporte, Técnico, administradores) e
+  `agents:sync` (Técnico e administradores).
+
 ## Módulos planejados
 
 Os módulos abaixo **não estão implementados**. Nada nas telas atuais simula seu funcionamento.
 
-- **Agentes IA (Fase 4):** catálogo de agentes, versões, vínculo com clientes e estado da
-  integração (pendente / não conectado). Ver [integrations.md](integrations.md).
+- **Agentes IA — vínculo com clientes (Fase 4):** ligar agentes a clientes do CRM. O catálogo,
+  as versões e as integrações já existem (ver "Agentes IA" abaixo e [integrations.md](integrations.md)).
 - **Projetos / Implantações (Fase 4):** acompanhamento da implantação dos agentes nos clientes.
 - **Suporte (Fase 4):** chamados com SLA.
 - **Propostas e Contratos (Fase 5):** geração de proposta em PDF e gestão de contratos.

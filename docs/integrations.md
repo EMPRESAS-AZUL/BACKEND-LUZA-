@@ -3,20 +3,26 @@
 ## Estado atual
 
 **Nenhuma integração externa está conectada.** A plataforma não chama APIs de terceiros,
-não envia e-mails, não se conecta a provedores de IA e não recebe webhooks. Não há
+não envia e-mails, não se conecta a provedores de IA e não recebe webhooks. A única fonte
+lida é local: o clone do cofre `cerebro-obsidian` (pasta `agentes/`), para o catálogo de agentes. Não há
 respostas simuladas: funcionalidades que dependem de integração ainda não existem e estão
 marcadas como "Planejado" na interface (ver [modules.md](modules.md)).
 
 | Integração | Status |
 |---|---|
-| Agentes de IA (execução, versões, canais) | Não conectado — módulo planejado (Fase 4) |
+| Catálogo de agentes (cofre cerebro-obsidian, pasta local) | Conectado quando `AGENTS_VAULT_PATH` aponta para o clone; somente leitura |
+| Estado das agentes no Métricas (`agentes_whatsapp`, `agentes_mensagens`) | Não conectado: contrato `AgentRuntimeSource` sem adaptador |
+| Regras das agentes no Métricas (`agentes_regras`, só contagem) | Não conectado: contrato `AgentRulesSource` sem adaptador |
+| Execução das agentes (WhatsApp/UAZAPI, Claude) | Fora da LuzIA; nenhuma conexão prevista nesta fase |
 | Envio de e-mail / notificações externas | Não implementado (as notificações são internas, no sino da topbar) |
 | Assinatura de contratos / geração de PDF | Não implementado (Fase 5) |
 | Cobrança / meios de pagamento | Não implementado (Fase 5) |
 
-## Princípios para a Fase 4 (agentes de IA)
+## Princípios da Fase 4 (agentes de IA)
 
-Definidos pelo escopo do projeto e ainda **não implementados**:
+Contratos em `src/features/agents/integrations/contracts.ts`; status calculado em
+`integration-status.ts` (nunca fixo). Conectar o Métricas exige o "autorizo" do Allan, como
+manda o cofre, e uma credencial de leitura guardada criptografada.
 
 1. **O CRM não depende de fornecedor de IA.** O domínio guarda o catálogo de agentes, suas
    versões e o vínculo com clientes; a execução fica atrás de uma interface (contrato) com

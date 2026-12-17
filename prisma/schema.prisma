@@ -145,6 +145,7 @@ model User {
   ownedActivities   Activity[]        @relation("ActivityOwner")
   createdActivities Activity[]        @relation("ActivityCreatedBy")
   notes             Note[]
+  agentSyncs        AgentSync[]
 
   @@index([status])
   @@index([departmentId])
@@ -650,4 +651,114 @@ model Note {
   @@index([clientId, createdAt])
   @@index([dealId, createdAt])
   @@map("notes")
+}
+
+// -----------------------------------------------------------------------------
+// Agentes de IA (Fase 4)
+//
+// Catálogo espelhado do cofre de conhecimento (pasta agentes/ do cerebro-obsidian).
+// A LuzIA só registra e organiza os agentes existentes: não executa, não altera
+// regras e não se conecta a nenhum fornecedor de IA. O texto das regras não é
+// importado (cita clientes; LGPD): fica só a contagem e o caminho da ficha no cofre.
+// -----------------------------------------------------------------------------
+
+enum AgentStatus {
+  ACTIVE // Ativa (pode ter observações na situação)
+  SETUP_PENDING // Ligada, configuração pendente
+  RULES_ONLY // Só regra, sem número/canal
+  DISCONTINUED
+  UNKNOWN // Situação do cofre não reconhecida: ver statusNote
+}
+
+enum AgentCompany {
+  AZUL360
+  CREDITO360
+  BOTH
+}
+
+enum AgentSyncStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model Agent {
+  id                  String        @id @default(uuid(7)) @db.Uuid
+  /// Identificador estável vindo do cofre (pasta da ficha, ex.: "jaqueline-geral").
+  slug                String        @unique @db.VarChar(80)
+  name                String        @db.VarChar(80)
+  area                String        @db.VarChar(160)
+  company             AgentCompany?
+  /// Cabeçalho de mensagem registrado no mapa oficial (pode estar "a definir").
+  headerLine          String?       @map("header_line") @db.VarChar(200)
+  whereActs           String?       @map("where_acts") @db.VarChar(500)
+  summary             String?       @db.VarChar(1000)
+  humanOwner          String?       @map("human_owner") @db.VarChar(200)
+  status              AgentStatus   @default(UNKNOWN)
+  /// Situação exatamente como escrita no cofre.
+  statusNote          String?       @map("status_note") @db.VarChar(300)
+  activeRules         Int?          @map("active_rules")
+  /// Assuntos que outras agentes encaminham a esta ("quem passa para quem").
+  handoffs            String[]      @default([])
+  /// Caminho da ficha dentro do cofre (ex.: "agentes/jaqueline-geral/jaqueline.md").
+  sourcePath          String?       @map("source_path") @db.VarChar(300)
+  /// Data "atualizado" do cabeçalho da ficha no cofre.
+  sourceUpdatedAt     DateTime?     @map("source_updated_at") @db.Date
+  /// Versão atual (incrementa a cada mudança detectada na sincronização).
+  version             Int           @default(1)
+  contentHash         String        @map("content_hash") @db.Char(64)
+  lastSyncId          String?       @map("last_sync_id") @db.Uuid
+  /// Preenchido quando a agente deixa de aparecer no cofre (nunca é apagada).
+  removedFromSourceAt DateTime?     @map("removed_from_source_at") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lastSync  AgentSync?      @relation(fields: [lastSyncId], references: [id], onDelete: SetNull)
+  revisions AgentRevision[]
+
+  @@index([status])
+  @@index([company])
+  @@map("agents")
+}
+
+/// Histórico de versões de cada agente: uma linha por mudança detectada no cofre.
+model AgentRevision {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  agentId   String   @map("agent_id") @db.Uuid
+  version   Int
+  syncId    String?  @map("sync_id") @db.Uuid
+  /// Campos importados naquela versão.
+  snapshot  Json
+  /// Diferença em relação à versão anterior { campo: { from, to } }.
+  changes   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  agent Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  sync  AgentSync? @relation(fields: [syncId], references: [id], onDelete: SetNull)
+
+  @@unique([agentId, version])
+  @@map("agent_revisions")
+}
+
+/// Cada leitura do cofre (pela tela ou pelo comando npm run agents:import).
+model AgentSync {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  status       AgentSyncStatus @default(RUNNING)
+  /// Commit do cofre lido (quando o cofre é um repositório Git).
+  sourceCommit String?         @map("source_commit") @db.VarChar(64)
+  actorId      String?         @map("actor_id") @db.Uuid
+  created      Int             @default(0)
+  updated      Int             @default(0)
+  unchanged    Int             @default(0)
+  removed      Int             @default(0)
+  error        String?         @db.VarChar(500)
+  startedAt    DateTime        @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt   DateTime?       @map("finished_at") @db.Timestamptz(3)
+
+  actor     User?           @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  agents    Agent[]
+  revisions AgentRevision[]
+
+  @@index([startedAt])
+  @@map("agent_syncs")
 }

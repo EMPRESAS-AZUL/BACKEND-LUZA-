@@ -22,6 +22,8 @@ const envSchema = z.object({
   SESSION_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(720).default(12),
   SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(5).max(43_200).default(120),
   TRUST_PROXY: booleanFromString,
+  /** Pasta local do cofre de conhecimento (cerebro-obsidian), lida só para o catálogo de agentes. */
+  AGENTS_VAULT_PATH: z.string().trim().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

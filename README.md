@@ -12,7 +12,8 @@ externo configurado.
 | Equipe (usuários, funções e permissões) e Configurações | Implementado |
 | CRM: leads, clientes PF/PJ, contatos, endereços, pipeline Kanban, oportunidades, atividades, anotações | Implementado |
 | Dashboard com dados reais do CRM | Implementado |
-| Agentes IA, Projetos, Suporte, Propostas, Contratos, Financeiro, Relatórios | **Planejado — não implementado** |
+| Agentes IA: catálogo, versões e integrações (espelho do cofre cerebro-obsidian) | Implementado (Fase 4) |
+| Vínculo agente–cliente, Projetos, Suporte, Propostas, Contratos, Financeiro, Relatórios | **Planejado — não implementado** |
 | Integrações externas (provedores de IA, e-mail, pagamentos) | **Nenhuma conectada** |
 
 Módulos planejados aparecem no menu com indicador e uma página que descreve o escopo, sem dados
@@ -84,6 +85,7 @@ Vitest · Playwright.
 | `SESSION_MAX_AGE_HOURS` / `SESSION_IDLE_TIMEOUT_MINUTES` | Expiração absoluta e por inatividade da sessão. |
 | `TRUST_PROXY` | `true` somente atrás de proxy reverso confiável (habilita IP real e limite por IP). |
 | `SEED_ADMIN_NAME` / `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Primeiro superadministrador (usado só pelo seed). |
+| `AGENTS_VAULT_PATH` | Pasta local do clone do cofre `cerebro-obsidian`. Só lida, para o catálogo de agentes. |
 
 Nunca versione o `.env`. Nenhum segredo fica no código-fonte.
 
@@ -101,6 +103,7 @@ Nunca versione o `.env`. Nenhum segredo fica no código-fonte.
 | `npm run test:e2e` | Jornada E2E (Playwright) contra o build de produção e o banco de teste. Rode `npm run build` antes ou use `E2E_BUILD=1`. |
 | `npm run db:up` / `db:down` | Sobe/derruba o PostgreSQL do Docker Compose. |
 | `npm run db:migrate` / `db:deploy` / `db:seed` / `db:studio` | Prisma. |
+| `npm run agents:import` | Sincroniza o catálogo de agentes com o cofre (`AGENTS_VAULT_PATH` ou a pasta passada após `--`). |
 
 ## Testes
 

@@ -22,6 +22,7 @@
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio",
     "setup": "npm run db:deploy && npm run db:seed",
+    "agents:import": "tsx --conditions=react-server --tsconfig tsconfig.json prisma/scripts/import-agents.ts",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
