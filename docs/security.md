@@ -35,6 +35,19 @@ do localhost, faça uma revisão de segurança dedicada e configure HTTPS.
   concedem essa função ou alteram outro superadministrador, e a plataforma recusa operações que
   a deixariam sem nenhum superadministrador ativo.
 
+## Isolamento entre empresas
+
+- Cada microempresa só enxerga e altera os próprios dados: `scopedDb(ator)` filtra todos os
+  modelos de empresa (lista `TENANT_MODELS`) e grava sempre na empresa do usuário.
+- Escritas aninhadas do Prisma (`create` dentro de `data`) não passam pelo filtro: filhos de
+  modelos de empresa são criados em chamadas separadas.
+- Telas da equipe Azul que leem várias empresas (Administração, fila de suporte) usam o cliente
+  sem escopo **somente** atrás de permissões internas, que clientes nunca recebem.
+- Notas internas de chamados são filtradas no servidor; senhas provisórias não são guardadas em
+  texto e aparecem uma única vez.
+- Testes: `tests/integration/multi-tenant.test.ts` cobre CRM, base de conhecimento, agentes, chat,
+  créditos, suporte e WhatsApp entre duas empresas.
+
 ## Proteções da aplicação
 
 - **CSRF:** Server Actions usam a verificação de origem nativa do Next.js; rotas de API com

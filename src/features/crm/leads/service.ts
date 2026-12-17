@@ -1,7 +1,8 @@
 import "server-only";
 import { diffChanges, recordAudit } from "@/core/audit/audit.service";
 import type { Actor } from "@/core/auth/types";
-import { db, type DbClient } from "@/core/database/client";
+import type { DbClient } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { errors } from "@/core/errors/app-error";
 import { assertCan, can, ownershipScope } from "@/core/permissions/access";
 import { notify } from "@/features/notifications/service";
@@ -56,6 +57,7 @@ async function notifyAssignment(tx: DbClient, actor: Actor, ownerId: string, lea
 }
 
 export async function createLead(actor: Actor, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "leads:create");
   const data = leadSchema.parse(input);
   const ownerId = data.ownerId ?? actor.id;
@@ -64,9 +66,9 @@ export async function createLead(actor: Actor, input: unknown): Promise<{ id: st
   }
   return db.$transaction(async (tx) => {
     await assertCatalogItems(tx, data);
-    if (ownerId !== actor.id) await assertActiveUser(tx, ownerId);
+    if (ownerId !== actor.id) await assertActiveUser(tx, actor, ownerId);
     const lead = await tx.lead.create({
-      data: { ...data, ownerId, createdById: actor.id },
+      data: { ...data, ownerId, createdById: actor.id, organizationId: actor.organizationId },
       select: { id: true, number: true, name: true },
     });
     await recordAudit(tx, actor, {
@@ -81,6 +83,7 @@ export async function createLead(actor: Actor, input: unknown): Promise<{ id: st
 }
 
 export async function updateLead(actor: Actor, id: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "leads:update");
   const data = leadSchema.parse(input);
   await db.$transaction(async (tx) => {
@@ -89,7 +92,7 @@ export async function updateLead(actor: Actor, id: string, input: unknown): Prom
     const ownerId = data.ownerId ?? current.ownerId ?? actor.id;
     if (ownerId !== current.ownerId) {
       if (!can(actor, "leads:assign")) throw errors.forbidden("Você não tem permissão para trocar o responsável do lead.");
-      await assertActiveUser(tx, ownerId);
+      await assertActiveUser(tx, actor, ownerId);
     }
     await assertCatalogItems(tx, data);
     const next = {
@@ -117,13 +120,14 @@ export async function updateLead(actor: Actor, id: string, input: unknown): Prom
 }
 
 export async function assignLead(actor: Actor, id: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "leads:assign");
   const { ownerId } = assignLeadSchema.parse(input);
   await db.$transaction(async (tx) => {
     const current = await loadLead(tx, actor, id);
     assertEditable(current);
     if (current.ownerId === ownerId) return;
-    await assertActiveUser(tx, ownerId);
+    await assertActiveUser(tx, actor, ownerId);
     await tx.lead.update({ where: { id }, data: { ownerId } });
     await recordAudit(tx, actor, {
       action: "lead.assigned",
@@ -137,6 +141,7 @@ export async function assignLead(actor: Actor, id: string, input: unknown): Prom
 }
 
 export async function discardLead(actor: Actor, id: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "leads:update");
   const { reason } = discardLeadSchema.parse(input);
   await db.$transaction(async (tx) => {
@@ -155,6 +160,7 @@ export async function discardLead(actor: Actor, id: string, input: unknown): Pro
 
 /** Exclusão lógica. Bloqueada para leads convertidos ou com oportunidades em andamento. */
 export async function deleteLead(actor: Actor, id: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "leads:delete");
   await db.$transaction(async (tx) => {
     const current = await loadLead(tx, actor, id);
@@ -176,6 +182,7 @@ export async function deleteLead(actor: Actor, id: string): Promise<void> {
  * passam a apontar para o cliente; opcionalmente, uma nova oportunidade é criada.
  */
 export async function convertLead(actor: Actor, id: string, input: unknown): Promise<{ clientId: string; dealId: string | null }> {
+  const db = scopedDb(actor);
   assertCan(actor, "leads:convert");
   const data = convertLeadSchema.parse(input);
   if (data.mode === "new") assertCan(actor, "clients:create");
@@ -212,6 +219,7 @@ export async function convertLead(actor: Actor, id: string, input: unknown): Pro
       if (data.type === "COMPANY") {
         await tx.clientContact.create({
           data: {
+            organizationId: actor.organizationId,
             clientId,
             name: lead.name,
             email: lead.email,

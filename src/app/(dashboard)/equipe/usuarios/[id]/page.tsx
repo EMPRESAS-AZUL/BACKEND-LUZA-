@@ -24,7 +24,7 @@ export default async function UserDetailPage({ params }: PageProps<"/equipe/usua
   if (!auth.allowed) return <AccessDenied permission="users:read" />;
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [user, roles, departments] = await Promise.all([getUserDetail(id), listRoleOptions(), listDepartmentOptions()]);
+  const [user, roles, departments] = await Promise.all([getUserDetail(auth.user, id), listRoleOptions(), listDepartmentOptions()]);
   if (!user) notFound();
 
   const targetIsSuperAdmin = user.roles.some(({ role }) => role.key === SUPERADMIN_ROLE_KEY);

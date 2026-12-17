@@ -74,6 +74,7 @@ export function UserMenu() {
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-ink">{user.name}</p>
             <p className="truncate text-xs text-ink-3">{user.email}</p>
+            <p className="truncate text-xs font-medium text-ink-2">{user.organizationName}</p>
           </div>
         </div>
         {user.roleNames.length > 0 ? (

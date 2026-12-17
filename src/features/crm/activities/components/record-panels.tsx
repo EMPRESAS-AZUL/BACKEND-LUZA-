@@ -17,7 +17,7 @@ type Option = { id: string; name: string };
  */
 export async function RecordActivityPanels({ actor, target, owners }: { actor: Actor; target: Target; owners: Option[] }) {
   if (!can(actor, "activities:read")) return null;
-  const [activities, notes] = await Promise.all([listActivitiesFor(actor, target), listNotesFor(target)]);
+  const [activities, notes] = await Promise.all([listActivitiesFor(actor, target), listNotesFor(actor, target)]);
   const canCreate = can(actor, "activities:create");
   const canAssign = can(actor, "activities:view_all");
   const permissions = { canUpdate: can(actor, "activities:update"), canDelete: can(actor, "activities:delete"), canAssign };

@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tooltip } from "@/components/ui/tooltip";
 import { authorizePage } from "@/core/auth/current-user";
 import { can } from "@/core/permissions/access";
+import { OrganizationSummary } from "@/features/dashboard/organization-summary";
 import { getDashboardData } from "@/features/dashboard/queries";
 import { ACTIVITY_TYPE, LEAD_STATUS } from "@/features/crm/shared/labels";
 import { formatCode, formatCurrency, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
@@ -65,7 +66,7 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         title={`${greeting(now)}, ${user.name.split(" ")[0]}`}
-        description="Indicadores calculados a partir dos registros da plataforma, de acordo com o seu nível de acesso."
+        description={`${user.organization.tradeName ?? user.organization.name} · indicadores calculados a partir dos registros da empresa, de acordo com o seu nível de acesso.`}
         actions={
           can(user, "leads:create") ? (
             <Button asChild variant="primary">
@@ -76,6 +77,8 @@ export default async function DashboardPage() {
           ) : null
         }
       />
+
+      <OrganizationSummary user={user} />
 
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {data.leads ? (

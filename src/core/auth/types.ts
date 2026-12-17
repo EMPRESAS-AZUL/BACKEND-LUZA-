@@ -1,12 +1,15 @@
 import type { AccessSubject } from "@/core/permissions/access";
 import type { RequestContext } from "@/core/security/request-context";
-import type { DensityPreference, ThemePreference } from "@/generated/prisma/enums";
+import type { DensityPreference, OrganizationKind, ThemePreference } from "@/generated/prisma/enums";
 
 /**
  * Quem executa uma operação de domínio. Serviços recebem um `Actor` explicitamente,
  * o que os mantém independentes do framework e testáveis.
  */
 export type Actor = AccessSubject & {
+  /** Empresa do usuário: todo dado de empresa é lido e gravado nesse escopo. */
+  organizationId: string;
+  organizationKind: OrganizationKind;
   name?: string;
   context?: RequestContext | null;
 };
@@ -25,4 +28,12 @@ export type AuthUser = Actor & {
   sessionId: string;
   roles: { key: string; name: string }[];
   preferences: UserPreferences;
+  organization: {
+    id: string;
+    name: string;
+    tradeName: string | null;
+    kind: OrganizationKind;
+    onboardingCompletedAt: Date | null;
+  };
+  mustChangePassword: boolean;
 };

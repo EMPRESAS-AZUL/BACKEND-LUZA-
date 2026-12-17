@@ -3,7 +3,8 @@
  *
  * Cria/sincroniza:
  * - Catálogo de permissões e funções padrão (RBAC);
- * - Dados de referência configuráveis (departamentos, origens, segmentos, pipeline);
+ * - A empresa da plataforma (equipe Azul) e seus cadastros do CRM (origens, segmentos, pipeline);
+ * - Departamentos e a regra de cobrança das edições da IA;
  * - Perfil inicial da empresa;
  * - O primeiro superadministrador (a partir de SEED_ADMIN_*).
  *
@@ -25,14 +26,14 @@ import {
   splitPermissionKey,
   type PermissionKey,
 } from "@/core/permissions/catalog";
+import { AI_EDIT_POLICY_SETTING_KEY, DEFAULT_AI_EDIT_POLICY } from "@/features/credits/policy";
+import { PLATFORM_ORGANIZATION_ID, PLATFORM_ORGANIZATION_SLUG } from "@/features/organizations/constants";
+import { provisionOrganizationDefaults } from "@/features/organizations/provision";
 import {
   COMPANY_PROFILE_SETTING_KEY,
   DEFAULT_COMPANY_PROFILE,
-  DEFAULT_PIPELINE,
   DEPARTMENTS,
-  LEAD_SOURCES,
   RBAC_KNOWN_PERMISSIONS_SETTING_KEY,
-  SEGMENTS,
 } from "./reference-data";
 
 const prisma = getPrismaClient();
@@ -107,34 +108,25 @@ async function seedReferenceData(): Promise<void> {
     });
   }
 
-  for (const [position, name] of LEAD_SOURCES.entries()) {
-    await prisma.leadSource.upsert({ where: { name }, create: { name, position }, update: {} });
-  }
+  await prisma.organization.upsert({
+    where: { id: PLATFORM_ORGANIZATION_ID },
+    create: {
+      id: PLATFORM_ORGANIZATION_ID,
+      slug: PLATFORM_ORGANIZATION_SLUG,
+      kind: "PLATFORM",
+      name: "Azul Soluções Empresariais",
+      onboardingCompletedAt: new Date(),
+    },
+    update: {},
+  });
+  // Cada empresa tem os próprios cadastros do CRM; aqui, os da empresa da plataforma.
+  await provisionOrganizationDefaults(prisma, PLATFORM_ORGANIZATION_ID);
 
-  for (const [position, name] of SEGMENTS.entries()) {
-    await prisma.segment.upsert({ where: { name }, create: { name, position }, update: {} });
-  }
-
-  const existingPipeline = await prisma.pipeline.findUnique({ where: { name: DEFAULT_PIPELINE.name } });
-  if (!existingPipeline) {
-    const hasDefault = (await prisma.pipeline.count({ where: { isDefault: true } })) > 0;
-    await prisma.pipeline.create({
-      data: {
-        name: DEFAULT_PIPELINE.name,
-        description: DEFAULT_PIPELINE.description,
-        isDefault: !hasDefault,
-        stages: {
-          create: DEFAULT_PIPELINE.stages.map((stage, position) => ({
-            name: stage.name,
-            kind: stage.kind,
-            probability: stage.probability,
-            color: stage.color,
-            position,
-          })),
-        },
-      },
-    });
-  }
+  await prisma.systemSetting.upsert({
+    where: { key: AI_EDIT_POLICY_SETTING_KEY },
+    create: { key: AI_EDIT_POLICY_SETTING_KEY, value: DEFAULT_AI_EDIT_POLICY },
+    update: {},
+  });
 
   await prisma.systemSetting.upsert({
     where: { key: COMPANY_PROFILE_SETTING_KEY },
@@ -184,6 +176,7 @@ async function seedSuperAdmin(): Promise<void> {
         email,
         passwordHash,
         jobTitle: "Superadministrador",
+        organizationId: PLATFORM_ORGANIZATION_ID,
         passwordChangedAt: new Date(),
         roles: { create: { roleId: superAdminRole.id } },
         preference: { create: {} },

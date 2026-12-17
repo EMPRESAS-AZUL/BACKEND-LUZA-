@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Actor } from "@/core/auth/types";
-import { db } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { isWithinScope, ownershipScope } from "@/core/permissions/access";
 import { onlyDigits } from "@/lib/br-documents";
 import { PAGE_SIZE } from "@/lib/search-params";
@@ -31,6 +31,7 @@ function searchWhere(q: string | undefined): Prisma.LeadWhereInput {
 }
 
 export async function listLeads(actor: Actor, filters: LeadFilters) {
+  const db = scopedDb(actor);
   const where: Prisma.LeadWhereInput = {
     AND: [
       { deletedAt: null },
@@ -66,6 +67,7 @@ export async function listLeads(actor: Actor, filters: LeadFilters) {
 }
 
 export async function getLeadDetail(actor: Actor, id: string) {
+  const db = scopedDb(actor);
   const lead = await db.lead.findFirst({
     where: { id, deletedAt: null },
     include: {
@@ -88,6 +90,7 @@ export async function getLeadDetail(actor: Actor, id: string) {
 
 /** Leads em aberto (não convertidos nem descartados) visíveis ao ator, para vincular oportunidades e atividades. */
 export async function listOpenLeadOptions(actor: Actor) {
+  const db = scopedDb(actor);
   return db.lead.findMany({
     where: { deletedAt: null, status: { in: ["NEW", "IN_CONTACT", "QUALIFIED", "UNQUALIFIED"] }, ...ownedWhere(ownershipScope(actor, "leads")) },
     orderBy: { name: "asc" },

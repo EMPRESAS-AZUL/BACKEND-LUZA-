@@ -23,7 +23,7 @@ export default async function PipelinePage({ searchParams }: PageProps<"/crm/pip
   const params = await searchParams;
   const seesAll = ownershipScope(auth.user, "deals") === null;
   const filters = { q: stringParam(params, "q"), ownerId: seesAll ? uuidParam(params, "responsavel") : undefined };
-  const [kanban, owners] = await Promise.all([getKanban(auth.user, filters), seesAll ? listOwnerOptions() : Promise.resolve([])]);
+  const [kanban, owners] = await Promise.all([getKanban(auth.user, filters), seesAll ? listOwnerOptions(auth.user) : Promise.resolve([])]);
 
   const openColumns = kanban?.columns.filter((column) => column.kind === "OPEN") ?? [];
   const openCount = openColumns.reduce((sum, column) => sum + column.deals.length, 0);

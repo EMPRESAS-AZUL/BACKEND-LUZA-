@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Actor } from "@/core/auth/types";
-import { db } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { isWithinScope, ownershipScope } from "@/core/permissions/access";
 import { PAGE_SIZE } from "@/lib/search-params";
 import { getDefaultPipeline } from "../shared/lookups";
@@ -46,6 +46,7 @@ const DEAL_LIST_SELECT = {
 } satisfies Prisma.DealSelect;
 
 export async function listDeals(actor: Actor, filters: DealFilters) {
+  const db = scopedDb(actor);
   const where: Prisma.DealWhereInput = {
     AND: [
       { deletedAt: null },
@@ -71,6 +72,7 @@ export async function listDeals(actor: Actor, filters: DealFilters) {
 }
 
 export async function getDealDetail(actor: Actor, id: string) {
+  const db = scopedDb(actor);
   const deal = await db.deal.findFirst({
     where: { id, deletedAt: null },
     include: {
@@ -100,7 +102,8 @@ export async function getDealDetail(actor: Actor, id: string) {
 export const CLOSED_COLUMN_DAYS = 30;
 
 export async function getKanban(actor: Actor, filters: { ownerId?: string; q?: string }) {
-  const pipeline = await getDefaultPipeline();
+  const db = scopedDb(actor);
+  const pipeline = await getDefaultPipeline(db);
   if (!pipeline) return null;
   const closedSince = new Date(Date.now() - CLOSED_COLUMN_DAYS * 24 * 60 * 60 * 1000);
   const deals = await db.deal.findMany({
@@ -127,6 +130,7 @@ export async function getKanban(actor: Actor, filters: { ownerId?: string; q?: s
 
 /** Oportunidades em andamento visíveis ao ator (para vincular atividades). */
 export async function listOpenDealOptions(actor: Actor) {
+  const db = scopedDb(actor);
   return db.deal.findMany({
     where: { deletedAt: null, status: "OPEN", ...ownedWhere(ownershipScope(actor, "deals")) },
     orderBy: { title: "asc" },

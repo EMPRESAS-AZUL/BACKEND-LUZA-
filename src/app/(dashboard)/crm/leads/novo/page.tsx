@@ -14,9 +14,9 @@ export default async function NewLeadPage() {
   if (!auth.allowed) return <AccessDenied permission="leads:create" />;
   const canAssign = can(auth.user, "leads:assign");
   const [sources, segments, owners] = await Promise.all([
-    listSourceOptions(),
-    listSegmentOptions(),
-    canAssign ? listOwnerOptions() : Promise.resolve([]),
+    listSourceOptions(auth.user),
+    listSegmentOptions(auth.user),
+    canAssign ? listOwnerOptions(auth.user) : Promise.resolve([]),
   ]);
 
   return (

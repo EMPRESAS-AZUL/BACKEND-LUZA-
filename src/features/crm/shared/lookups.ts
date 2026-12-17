@@ -1,12 +1,13 @@
 import "server-only";
-import { db, type DbClient } from "@/core/database/client";
+import type { DbClient } from "@/core/database/client";
+import { scopedDb, type TenantScope } from "@/core/database/tenant";
 import { errors } from "@/core/errors/app-error";
 import { isWithinScope, type OwnershipScope } from "@/core/permissions/access";
 
-/** Opções de responsável: usuários ativos. */
-export async function listOwnerOptions() {
-  return db.user.findMany({
-    where: { status: "ACTIVE", deletedAt: null },
+/** Opções de responsável: usuários ativos da mesma empresa. */
+export async function listOwnerOptions(scope: TenantScope) {
+  return scopedDb(scope).user.findMany({
+    where: { organizationId: scope.organizationId, status: "ACTIVE", deletedAt: null },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
@@ -16,16 +17,16 @@ export async function listOwnerOptions() {
  * Catálogos ativos para formulários. O item atualmente selecionado é incluído mesmo
  * que tenha sido desativado depois, para não "sumir" do registro durante a edição.
  */
-export async function listSourceOptions(selectedId?: string | null) {
-  return db.leadSource.findMany({
+export async function listSourceOptions(scope: TenantScope, selectedId?: string | null) {
+  return scopedDb(scope).leadSource.findMany({
     where: { OR: [{ active: true }, ...(selectedId ? [{ id: selectedId }] : [])] },
     orderBy: [{ position: "asc" }, { name: "asc" }],
     select: { id: true, name: true },
   });
 }
 
-export async function listSegmentOptions(selectedId?: string | null) {
-  return db.segment.findMany({
+export async function listSegmentOptions(scope: TenantScope, selectedId?: string | null) {
+  return scopedDb(scope).segment.findMany({
     where: { OR: [{ active: true }, ...(selectedId ? [{ id: selectedId }] : [])] },
     orderBy: [{ position: "asc" }, { name: "asc" }],
     select: { id: true, name: true },
@@ -33,7 +34,7 @@ export async function listSegmentOptions(selectedId?: string | null) {
 }
 
 /** Pipeline padrão com as etapas ativas, na ordem do Kanban. */
-export async function getDefaultPipeline(client: DbClient = db) {
+export async function getDefaultPipeline(client: DbClient) {
   return client.pipeline.findFirst({
     where: { isDefault: true, active: true },
     select: {
@@ -48,8 +49,21 @@ export async function getDefaultPipeline(client: DbClient = db) {
   });
 }
 
-export async function assertActiveUser(client: DbClient, userId: string, field = "ownerId"): Promise<void> {
-  const exists = await client.user.count({ where: { id: userId, status: "ACTIVE", deletedAt: null } });
+/** Responsável precisa ser usuário ativo da MESMA empresa do ator. */
+/** Pipeline padrão da empresa do escopo. */
+export async function getDefaultPipelineOf(scope: TenantScope) {
+  return getDefaultPipeline(scopedDb(scope));
+}
+
+export async function assertActiveUser(
+  client: DbClient,
+  scope: TenantScope,
+  userId: string,
+  field = "ownerId",
+): Promise<void> {
+  const exists = await client.user.count({
+    where: { id: userId, organizationId: scope.organizationId, status: "ACTIVE", deletedAt: null },
+  });
   if (!exists) throw errors.validation({ [field]: ["Responsável inválido ou inativo."] });
 }
 

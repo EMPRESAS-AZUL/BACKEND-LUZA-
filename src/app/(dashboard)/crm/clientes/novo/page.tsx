@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Novo cliente" };
 export default async function NewClientPage() {
   const auth = await authorizePage("clients:create");
   if (!auth.allowed) return <AccessDenied permission="clients:create" />;
-  const [owners, sources, segments] = await Promise.all([listOwnerOptions(), listSourceOptions(), listSegmentOptions()]);
+  const [owners, sources, segments] = await Promise.all([listOwnerOptions(auth.user), listSourceOptions(auth.user), listSegmentOptions(auth.user)]);
 
   return (
     <>

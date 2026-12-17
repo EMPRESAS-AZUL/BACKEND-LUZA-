@@ -64,7 +64,7 @@ export async function authenticate(
 
   const user = await client.user.findUnique({
     where: { email },
-    select: { id: true, passwordHash: true, status: true, deletedAt: true },
+    select: { id: true, passwordHash: true, status: true, deletedAt: true, organization: { select: { status: true } } },
   });
 
   const passwordMatches =
@@ -108,6 +108,25 @@ export async function authenticate(
       context,
     );
     throw new AppError("FORBIDDEN", "Seu acesso está desativado. Procure um administrador.");
+  }
+
+  if (user.organization.status !== "ACTIVE") {
+    await client.loginAttempt.create({
+      data: { email, ipAddress: context.ipAddress, success: false, reason: "organization_suspended", createdAt: now },
+    });
+    await recordAudit(
+      client,
+      null,
+      {
+        action: "auth.login_blocked",
+        entityType: "user",
+        entityId: user.id,
+        summary: "Login recusado: empresa suspensa",
+        metadata: { organizationStatus: user.organization.status },
+      },
+      context,
+    );
+    throw new AppError("FORBIDDEN", "O acesso da sua empresa está suspenso. Fale com a equipe Azul.");
   }
 
   const session = await client.$transaction(async (tx) => {

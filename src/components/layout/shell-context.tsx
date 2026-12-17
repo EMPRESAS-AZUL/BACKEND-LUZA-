@@ -11,6 +11,8 @@ export type ShellUser = AccessSubject & {
   jobTitle: string | null;
   roleNames: string[];
   preferences: UserPreferences;
+  /** Empresa do usuário (cliente ou equipe Azul). */
+  organizationName: string;
 };
 
 const ShellUserContext = createContext<ShellUser | null>(null);

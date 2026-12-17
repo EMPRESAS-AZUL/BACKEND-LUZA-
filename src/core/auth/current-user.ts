@@ -6,6 +6,7 @@ import { db } from "@/core/database/client";
 import { assertCan, can } from "@/core/permissions/access";
 import {
   ALL_PERMISSION_KEYS,
+  CUSTOMER_PERMISSION_KEYS,
   SUPERADMIN_ROLE_KEY,
   isPermissionKey,
   type PermissionKey,
@@ -35,6 +36,12 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
       name: true,
       email: true,
       jobTitle: true,
+      status: true,
+      deletedAt: true,
+      mustChangePassword: true,
+      organization: {
+        select: { id: true, name: true, tradeName: true, kind: true, status: true, onboardingCompletedAt: true },
+      },
       preference: { select: { theme: true, density: true, navCollapsed: true } },
       roles: {
         select: {
@@ -49,11 +56,13 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
       },
     },
   });
-  if (!user) return null;
+  // Usuário desativado ou empresa suspensa perdem o acesso imediatamente, mesmo com sessão aberta.
+  if (!user || user.status !== "ACTIVE" || user.deletedAt || user.organization.status !== "ACTIVE") return null;
 
   const roles = user.roles.map(({ role }) => ({ key: role.key, name: role.name }));
   const isSuperAdmin = roles.some((role) => role.key === SUPERADMIN_ROLE_KEY);
-  const permissions: PermissionKey[] = isSuperAdmin
+  const isCustomer = user.organization.kind === "CUSTOMER";
+  const granted: PermissionKey[] = isSuperAdmin
     ? [...ALL_PERMISSION_KEYS]
     : [
         ...new Set(
@@ -62,6 +71,8 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
             .filter(isPermissionKey),
         ),
       ];
+  // Usuário de empresa cliente nunca recebe permissão interna, mesmo por função personalizada.
+  const permissions = isCustomer ? granted.filter((key) => CUSTOMER_PERMISSION_KEYS.includes(key)) : granted;
 
   return {
     id: user.id,
@@ -71,7 +82,18 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     sessionId: validation.session.sessionId,
     roles,
     permissions,
-    isSuperAdmin,
+    // Superadministrador só existe na equipe interna.
+    isSuperAdmin: isSuperAdmin && !isCustomer,
+    organizationId: user.organization.id,
+    organizationKind: user.organization.kind,
+    organization: {
+      id: user.organization.id,
+      name: user.organization.name,
+      tradeName: user.organization.tradeName,
+      kind: user.organization.kind,
+      onboardingCompletedAt: user.organization.onboardingCompletedAt,
+    },
+    mustChangePassword: user.mustChangePassword,
     context: await getRequestContext(),
     preferences: {
       theme: user.preference?.theme ?? "SYSTEM",

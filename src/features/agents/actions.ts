@@ -9,7 +9,7 @@ import { syncAgentsFromVault, type AgentSyncResult } from "./service";
 export async function syncAgentsAction(): Promise<ActionResult<AgentSyncResult>> {
   return runAction(async () => {
     const result = await syncAgentsFromVault(await requireUser());
-    revalidatePath("/agentes", "layout");
+    revalidatePath("/admin/agentes", "layout");
     return result;
   });
 }

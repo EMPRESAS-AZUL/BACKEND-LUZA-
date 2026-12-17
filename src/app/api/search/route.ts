@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/core/auth/current-user";
-import { db } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { can, ownershipScope } from "@/core/permissions/access";
 import { ownedWhere } from "@/features/crm/shared/scope";
 import { formatCode } from "@/lib/format";
@@ -26,6 +26,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: { code: "UNAUTHENTICATED", message: "Autenticação necessária." } }, { status: 401 });
   }
 
+  // Somente registros da empresa do usuário.
+  const db = scopedDb(user);
   const term = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 100);
   if (term.length < 2) return NextResponse.json({ results: [] });
 

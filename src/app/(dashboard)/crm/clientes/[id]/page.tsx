@@ -37,9 +37,9 @@ export default async function ClientDetailPage({ params }: PageProps<"/crm/clien
 
   const canEdit = can(auth.user, "clients:update");
   const [owners, sources, segments, timeline] = await Promise.all([
-    listOwnerOptions(),
-    canEdit ? listSourceOptions(client.sourceId) : Promise.resolve([]),
-    canEdit ? listSegmentOptions(client.segmentId) : Promise.resolve([]),
+    listOwnerOptions(auth.user),
+    canEdit ? listSourceOptions(auth.user, client.sourceId) : Promise.resolve([]),
+    canEdit ? listSegmentOptions(auth.user, client.segmentId) : Promise.resolve([]),
     listEntityTimeline(auth.user, { entityType: "client", entityId: client.id }),
   ]);
   const displayName = client.tradeName || client.name;

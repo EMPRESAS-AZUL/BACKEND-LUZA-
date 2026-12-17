@@ -32,7 +32,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/crm/clie
     segmentId: uuidParam(params, "segmento"),
     page: pageParam(params),
   };
-  const [{ items, total }, segments] = await Promise.all([listClients(filters), listSegmentOptions()]);
+  const [{ items, total }, segments] = await Promise.all([listClients(auth.user, filters), listSegmentOptions(auth.user)]);
   const filtered = Boolean(filters.q || filters.type || filters.status || filters.segmentId);
 
   return (

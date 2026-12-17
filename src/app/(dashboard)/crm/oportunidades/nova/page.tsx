@@ -7,7 +7,7 @@ import { can } from "@/core/permissions/access";
 import { listClientOptions } from "@/features/crm/clients/queries";
 import { DealForm } from "@/features/crm/deals/components/deal-form";
 import { listOpenLeadOptions } from "@/features/crm/leads/queries";
-import { getDefaultPipeline, listOwnerOptions } from "@/features/crm/shared/lookups";
+import { getDefaultPipelineOf, listOwnerOptions } from "@/features/crm/shared/lookups";
 import { formatCode } from "@/lib/format";
 import { uuidParam } from "@/lib/search-params";
 
@@ -19,10 +19,10 @@ export default async function NewDealPage({ searchParams }: PageProps<"/crm/opor
   const params = await searchParams;
   const canAssign = can(auth.user, "deals:view_all");
   const [clients, leads, pipeline, owners] = await Promise.all([
-    listClientOptions(),
+    listClientOptions(auth.user),
     listOpenLeadOptions(auth.user),
-    getDefaultPipeline(),
-    canAssign ? listOwnerOptions() : Promise.resolve([]),
+    getDefaultPipelineOf(auth.user),
+    canAssign ? listOwnerOptions(auth.user) : Promise.resolve([]),
   ]);
   const openStages = (pipeline?.stages ?? []).filter((stage) => stage.kind === "OPEN");
   // Pré-seleção vinda da página do cliente ou do lead (somente se o registro estiver entre as opções do usuário).

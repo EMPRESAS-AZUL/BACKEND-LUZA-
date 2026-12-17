@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Actor } from "@/core/auth/types";
-import { db } from "@/core/database/client";
+import { scopedDb, type TenantScope } from "@/core/database/tenant";
 import { isWithinScope, ownershipScope } from "@/core/permissions/access";
 import { PAGE_SIZE } from "@/lib/search-params";
 import { ownedWhere } from "../shared/scope";
@@ -60,6 +60,7 @@ export async function listActivities(
   actor: Actor,
   filters: { view: ActivityView; type?: Prisma.ActivityWhereInput["type"]; ownerId?: string; q?: string; page: number },
 ) {
+  const db = scopedDb(actor);
   const where: Prisma.ActivityWhereInput = {
     AND: [
       ownedWhere(ownershipScope(actor, "activities")),
@@ -79,6 +80,7 @@ export async function listActivities(
 }
 
 export async function getActivity(actor: Actor, id: string) {
+  const db = scopedDb(actor);
   const activity = await db.activity.findUnique({ where: { id }, select: ACTIVITY_SELECT });
   if (!activity || !isWithinScope(ownershipScope(actor, "activities"), activity)) return null;
   return withOverdue([activity])[0] ?? null;
@@ -88,6 +90,7 @@ type Target = { leadId?: string; clientId?: string; dealId?: string };
 
 /** Atividades de um registro (lead, cliente ou oportunidade), dentro do escopo do ator. */
 export async function listActivitiesFor(actor: Actor, target: Target) {
+  const db = scopedDb(actor);
   const items = await db.activity.findMany({
     where: { ...target, ...ownedWhere(ownershipScope(actor, "activities")) },
     orderBy: [{ status: "asc" }, { dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
@@ -97,8 +100,8 @@ export async function listActivitiesFor(actor: Actor, target: Target) {
   return withOverdue(items);
 }
 
-export async function listNotesFor(target: Target) {
-  return db.note.findMany({
+export async function listNotesFor(scope: TenantScope, target: Target) {
+  return scopedDb(scope).note.findMany({
     where: target,
     orderBy: { createdAt: "desc" },
     take: 100,

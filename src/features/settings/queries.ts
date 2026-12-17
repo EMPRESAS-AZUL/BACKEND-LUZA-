@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/core/database/client";
+import { scopedDb, type TenantScope } from "@/core/database/tenant";
 import { PAGE_SIZE } from "@/lib/search-params";
 import { COMPANY_PROFILE_SETTING_KEY, readCompanyProfile } from "./company-profile";
 
@@ -15,16 +16,16 @@ export async function getCompanyProfile() {
   return { profile, updatedAt: setting?.updatedAt ?? null, updatedBy: setting?.updatedBy?.name ?? null };
 }
 
-export async function listLeadSources() {
-  const items = await db.leadSource.findMany({
+export async function listLeadSources(scope: TenantScope) {
+  const items = await scopedDb(scope).leadSource.findMany({
     orderBy: [{ position: "asc" }, { name: "asc" }],
     select: { id: true, name: true, description: true, active: true, _count: { select: { leads: true, clients: true } } },
   });
   return items.map(({ _count, ...item }) => ({ ...item, usage: _count.leads + _count.clients }));
 }
 
-export async function listSegments() {
-  const items = await db.segment.findMany({
+export async function listSegments(scope: TenantScope) {
+  const items = await scopedDb(scope).segment.findMany({
     orderBy: [{ position: "asc" }, { name: "asc" }],
     select: { id: true, name: true, description: true, active: true, _count: { select: { leads: true, clients: true } } },
   });
@@ -32,8 +33,8 @@ export async function listSegments() {
 }
 
 /** Pipeline padrão com todas as etapas (ativas e inativas) e a contagem de oportunidades em cada uma. */
-export async function getDefaultPipelineForSettings() {
-  const pipeline = await db.pipeline.findFirst({
+export async function getDefaultPipelineForSettings(scope: TenantScope) {
+  const pipeline = await scopedDb(scope).pipeline.findFirst({
     where: { isDefault: true },
     select: {
       id: true,

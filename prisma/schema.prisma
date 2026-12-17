@@ -106,22 +106,25 @@ model Department {
 }
 
 model User {
-  id                String     @id @default(uuid(7)) @db.Uuid
-  name              String     @db.VarChar(160)
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  organizationId     String     @map("organization_id") @db.Uuid
+  name               String     @db.VarChar(160)
   /// Sempre armazenado em minúsculas (normalizado pela camada de serviço).
-  email             String     @unique @db.VarChar(254)
-  passwordHash      String     @map("password_hash") @db.VarChar(255)
-  phone             String?    @db.VarChar(32)
-  jobTitle          String?    @map("job_title") @db.VarChar(120)
-  departmentId      String?    @map("department_id") @db.Uuid
-  status            UserStatus @default(ACTIVE)
-  hiredAt           DateTime?  @map("hired_at") @db.Date
-  responsibilities  String?    @db.Text
-  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(3)
-  passwordChangedAt DateTime?  @map("password_changed_at") @db.Timestamptz(3)
-  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  email              String     @unique @db.VarChar(254)
+  passwordHash       String     @map("password_hash") @db.VarChar(255)
+  phone              String?    @db.VarChar(32)
+  jobTitle           String?    @map("job_title") @db.VarChar(120)
+  departmentId       String?    @map("department_id") @db.Uuid
+  status             UserStatus @default(ACTIVE)
+  hiredAt            DateTime?  @map("hired_at") @db.Date
+  responsibilities   String?    @db.Text
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt  DateTime?  @map("password_changed_at") @db.Timestamptz(3)
+  /// Senha provisória (enviada ao cliente): exige troca no primeiro acesso.
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt          DateTime?  @map("deleted_at") @db.Timestamptz(3)
 
   department    Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   roles         UserRole[]      @relation("UserRoleUser")
@@ -139,14 +142,29 @@ model User {
   ownedClients   Client[] @relation("ClientOwner")
   createdClients Client[] @relation("ClientCreatedBy")
 
-  ownedDeals        Deal[]            @relation("DealOwner")
-  createdDeals      Deal[]            @relation("DealCreatedBy")
-  dealStageChanges  DealStageChange[]
-  ownedActivities   Activity[]        @relation("ActivityOwner")
-  createdActivities Activity[]        @relation("ActivityCreatedBy")
-  notes             Note[]
-  agentSyncs        AgentSync[]
+  ownedDeals            Deal[]                      @relation("DealOwner")
+  createdDeals          Deal[]                      @relation("DealCreatedBy")
+  dealStageChanges      DealStageChange[]
+  ownedActivities       Activity[]                  @relation("ActivityOwner")
+  createdActivities     Activity[]                  @relation("ActivityCreatedBy")
+  notes                 Note[]
+  agentSyncs            AgentSync[]
+  onboardingsCompleted  Organization[]              @relation("OrganizationOnboardedBy")
+  contractedAgents      OrganizationAgent[]         @relation("OrganizationAgentContractedBy")
+  agentRevisions        OrganizationAgentRevision[]
+  knowledgeEntries      KnowledgeEntry[]
+  aiConversations       AiConversation[]
+  creditTransactions    CreditTransaction[]
+  creditOrdersRequested CreditOrder[]               @relation("CreditOrderRequestedBy")
+  creditOrdersDecided   CreditOrder[]               @relation("CreditOrderDecidedBy")
+  ticketsRequested      SupportTicket[]             @relation("TicketRequester")
+  ticketsAssigned       SupportTicket[]             @relation("TicketAssignee")
+  supportMessages       SupportMessage[]
+  whatsappRequests      WhatsAppChannel[]
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
   @@index([status])
   @@index([departmentId])
   @@map("users")
@@ -322,32 +340,42 @@ model SystemSetting {
 // -----------------------------------------------------------------------------
 
 model LeadSource {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  name        String   @unique @db.VarChar(80)
-  description String?  @db.VarChar(300)
-  active      Boolean  @default(true)
-  position    Int      @default(0)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(80)
+  description    String?  @db.VarChar(300)
+  active         Boolean  @default(true)
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   leads   Lead[]
   clients Client[]
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
   @@map("lead_sources")
 }
 
 model Segment {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  name        String   @unique @db.VarChar(80)
-  description String?  @db.VarChar(300)
-  active      Boolean  @default(true)
-  position    Int      @default(0)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(80)
+  description    String?  @db.VarChar(300)
+  active         Boolean  @default(true)
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   leads   Lead[]
   clients Client[]
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
   @@map("segments")
 }
 
@@ -356,30 +384,31 @@ model Segment {
 // -----------------------------------------------------------------------------
 
 model Lead {
-  id            String     @id @default(uuid(7)) @db.Uuid
-  number        Int        @unique @default(autoincrement())
-  name          String     @db.VarChar(160)
-  companyName   String?    @map("company_name") @db.VarChar(200)
+  id             String     @id @default(uuid(7)) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  number         Int        @unique @default(autoincrement())
+  name           String     @db.VarChar(160)
+  companyName    String?    @map("company_name") @db.VarChar(200)
   /// CPF (11) ou CNPJ (14) — somente dígitos.
-  document      String?    @db.VarChar(14)
-  email         String?    @db.VarChar(254)
-  phone         String?    @db.VarChar(32)
-  whatsapp      String?    @db.VarChar(32)
-  sourceId      String?    @map("source_id") @db.Uuid
-  segmentId     String?    @map("segment_id") @db.Uuid
-  interest      String?    @db.Text
-  ownerId       String?    @map("owner_id") @db.Uuid
-  status        LeadStatus @default(NEW)
-  receivedAt    DateTime   @default(now()) @map("received_at") @db.Timestamptz(3)
-  notes         String?    @db.Text
-  discardReason String?    @map("discard_reason") @db.VarChar(500)
-  convertedAt   DateTime?  @map("converted_at") @db.Timestamptz(3)
-  convertedById String?    @map("converted_by_id") @db.Uuid
-  clientId      String?    @map("client_id") @db.Uuid
-  createdById   String     @map("created_by_id") @db.Uuid
-  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt     DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  document       String?    @db.VarChar(14)
+  email          String?    @db.VarChar(254)
+  phone          String?    @db.VarChar(32)
+  whatsapp       String?    @db.VarChar(32)
+  sourceId       String?    @map("source_id") @db.Uuid
+  segmentId      String?    @map("segment_id") @db.Uuid
+  interest       String?    @db.Text
+  ownerId        String?    @map("owner_id") @db.Uuid
+  status         LeadStatus @default(NEW)
+  receivedAt     DateTime   @default(now()) @map("received_at") @db.Timestamptz(3)
+  notes          String?    @db.Text
+  discardReason  String?    @map("discard_reason") @db.VarChar(500)
+  convertedAt    DateTime?  @map("converted_at") @db.Timestamptz(3)
+  convertedById  String?    @map("converted_by_id") @db.Uuid
+  clientId       String?    @map("client_id") @db.Uuid
+  createdById    String     @map("created_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
 
   source      LeadSource? @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   segment     Segment?    @relation(fields: [segmentId], references: [id], onDelete: Restrict)
@@ -392,6 +421,9 @@ model Lead {
   activities Activity[]
   noteItems  Note[]
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@index([status, deletedAt])
   @@index([ownerId])
   @@index([sourceId])
@@ -404,28 +436,29 @@ model Lead {
 }
 
 model Client {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  number      Int          @unique @default(autoincrement())
-  type        PersonType
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  number         Int          @unique @default(autoincrement())
+  type           PersonType
   /// Nome completo (PF) ou razão social (PJ).
-  name        String       @db.VarChar(200)
+  name           String       @db.VarChar(200)
   /// Nome fantasia (PJ).
-  tradeName   String?      @map("trade_name") @db.VarChar(200)
-  /// CPF (11) ou CNPJ (14) — somente dígitos. Único, inclusive entre excluídos.
-  document    String?      @unique @db.VarChar(14)
-  email       String?      @db.VarChar(254)
-  phone       String?      @db.VarChar(32)
-  whatsapp    String?      @db.VarChar(32)
-  website     String?      @db.VarChar(300)
-  segmentId   String?      @map("segment_id") @db.Uuid
-  sourceId    String?      @map("source_id") @db.Uuid
-  ownerId     String?      @map("owner_id") @db.Uuid
-  status      ClientStatus @default(ACTIVE)
-  notes       String?      @db.Text
-  createdById String       @map("created_by_id") @db.Uuid
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  tradeName      String?      @map("trade_name") @db.VarChar(200)
+  /// CPF (11) ou CNPJ (14) — somente dígitos. Único por empresa, inclusive entre excluídos.
+  document       String?      @db.VarChar(14)
+  email          String?      @db.VarChar(254)
+  phone          String?      @db.VarChar(32)
+  whatsapp       String?      @db.VarChar(32)
+  website        String?      @db.VarChar(300)
+  segmentId      String?      @map("segment_id") @db.Uuid
+  sourceId       String?      @map("source_id") @db.Uuid
+  ownerId        String?      @map("owner_id") @db.Uuid
+  status         ClientStatus @default(ACTIVE)
+  notes          String?      @db.Text
+  createdById    String       @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
   segment   Segment?    @relation(fields: [segmentId], references: [id], onDelete: Restrict)
   source    LeadSource? @relation(fields: [sourceId], references: [id], onDelete: Restrict)
@@ -439,6 +472,10 @@ model Client {
   activities  Activity[]
   noteItems   Note[]
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, document])
+  @@index([organizationId])
   @@index([status, deletedAt])
   @@index([ownerId])
   @@index([segmentId])
@@ -450,6 +487,7 @@ model Client {
 
 model ClientContact {
   id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
   clientId        String   @map("client_id") @db.Uuid
   name            String   @db.VarChar(160)
   position        String?  @db.VarChar(120)
@@ -464,29 +502,36 @@ model ClientContact {
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@index([clientId])
   @@index([email])
   @@map("client_contacts")
 }
 
 model ClientAddress {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  clientId   String   @map("client_id") @db.Uuid
-  label      String   @default("Principal") @db.VarChar(60)
-  zipCode    String   @map("zip_code") @db.VarChar(8)
-  street     String   @db.VarChar(200)
-  number     String   @db.VarChar(20)
-  complement String?  @db.VarChar(120)
-  district   String   @db.VarChar(120)
-  city       String   @db.VarChar(120)
-  state      String   @db.Char(2)
-  country    String   @default("BR") @db.Char(2)
-  isPrimary  Boolean  @default(false) @map("is_primary")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  clientId       String   @map("client_id") @db.Uuid
+  label          String   @default("Principal") @db.VarChar(60)
+  zipCode        String   @map("zip_code") @db.VarChar(8)
+  street         String   @db.VarChar(200)
+  number         String   @db.VarChar(20)
+  complement     String?  @db.VarChar(120)
+  district       String   @db.VarChar(120)
+  city           String   @db.VarChar(120)
+  state          String   @db.Char(2)
+  country        String   @default("BR") @db.Char(2)
+  isPrimary      Boolean  @default(false) @map("is_primary")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@index([clientId])
   @@map("client_addresses")
 }
@@ -496,45 +541,55 @@ model ClientAddress {
 // -----------------------------------------------------------------------------
 
 model Pipeline {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  name        String   @unique @db.VarChar(120)
-  description String?  @db.VarChar(500)
-  isDefault   Boolean  @default(false) @map("is_default")
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  description    String?  @db.VarChar(500)
+  isDefault      Boolean  @default(false) @map("is_default")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   stages PipelineStage[]
   deals  Deal[]
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
   @@map("pipelines")
 }
 
 model PipelineStage {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  pipelineId  String    @map("pipeline_id") @db.Uuid
-  name        String    @db.VarChar(80)
-  position    Int
-  kind        StageKind @default(OPEN)
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  pipelineId     String    @map("pipeline_id") @db.Uuid
+  name           String    @db.VarChar(80)
+  position       Int
+  kind           StageKind @default(OPEN)
   /// Probabilidade padrão (0–100) aplicada às oportunidades que entram na etapa.
-  probability Int       @default(0)
-  color       String?   @db.VarChar(20)
-  active      Boolean   @default(true)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  probability    Int       @default(0)
+  color          String?   @db.VarChar(20)
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   pipeline    Pipeline          @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   deals       Deal[]
   changesFrom DealStageChange[] @relation("StageChangeFrom")
   changesTo   DealStageChange[] @relation("StageChangeTo")
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@unique([pipelineId, name])
+  @@index([organizationId])
   @@index([pipelineId, position])
   @@map("pipeline_stages")
 }
 
 model Deal {
   id                String     @id @default(uuid(7)) @db.Uuid
+  organizationId    String     @map("organization_id") @db.Uuid
   number            Int        @unique @default(autoincrement())
   title             String     @db.VarChar(200)
   pipelineId        String     @map("pipeline_id") @db.Uuid
@@ -571,6 +626,9 @@ model Deal {
   activities   Activity[]
   noteItems    Note[]
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@index([stageId, position])
   @@index([pipelineId, status, deletedAt])
   @@index([ownerId])
@@ -582,18 +640,22 @@ model Deal {
 
 /// Histórico de movimentação das oportunidades entre etapas.
 model DealStageChange {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  dealId      String   @map("deal_id") @db.Uuid
-  fromStageId String?  @map("from_stage_id") @db.Uuid
-  toStageId   String   @map("to_stage_id") @db.Uuid
-  changedById String?  @map("changed_by_id") @db.Uuid
-  changedAt   DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  dealId         String   @map("deal_id") @db.Uuid
+  fromStageId    String?  @map("from_stage_id") @db.Uuid
+  toStageId      String   @map("to_stage_id") @db.Uuid
+  changedById    String?  @map("changed_by_id") @db.Uuid
+  changedAt      DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
 
   deal      Deal           @relation(fields: [dealId], references: [id], onDelete: Cascade)
   fromStage PipelineStage? @relation("StageChangeFrom", fields: [fromStageId], references: [id], onDelete: Restrict)
   toStage   PipelineStage  @relation("StageChangeTo", fields: [toStageId], references: [id], onDelete: Restrict)
   changedBy User?          @relation(fields: [changedById], references: [id], onDelete: SetNull)
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@index([dealId, changedAt])
   @@map("deal_stage_changes")
 }
@@ -603,20 +665,21 @@ model DealStageChange {
 // -----------------------------------------------------------------------------
 
 model Activity {
-  id          String         @id @default(uuid(7)) @db.Uuid
-  type        ActivityType
-  subject     String         @db.VarChar(200)
-  description String?        @db.Text
-  dueAt       DateTime?      @map("due_at") @db.Timestamptz(3)
-  status      ActivityStatus @default(PENDING)
-  completedAt DateTime?      @map("completed_at") @db.Timestamptz(3)
-  ownerId     String         @map("owner_id") @db.Uuid
-  leadId      String?        @map("lead_id") @db.Uuid
-  clientId    String?        @map("client_id") @db.Uuid
-  dealId      String?        @map("deal_id") @db.Uuid
-  createdById String         @map("created_by_id") @db.Uuid
-  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  type           ActivityType
+  subject        String         @db.VarChar(200)
+  description    String?        @db.Text
+  dueAt          DateTime?      @map("due_at") @db.Timestamptz(3)
+  status         ActivityStatus @default(PENDING)
+  completedAt    DateTime?      @map("completed_at") @db.Timestamptz(3)
+  ownerId        String         @map("owner_id") @db.Uuid
+  leadId         String?        @map("lead_id") @db.Uuid
+  clientId       String?        @map("client_id") @db.Uuid
+  dealId         String?        @map("deal_id") @db.Uuid
+  createdById    String         @map("created_by_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   owner     User    @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   createdBy User    @relation("ActivityCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
@@ -624,6 +687,9 @@ model Activity {
   client    Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
   deal      Deal?   @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@index([ownerId, status, dueAt])
   @@index([status, dueAt])
   @@index([leadId])
@@ -633,20 +699,24 @@ model Activity {
 }
 
 model Note {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  body      String   @db.Text
-  authorId  String   @map("author_id") @db.Uuid
-  leadId    String?  @map("lead_id") @db.Uuid
-  clientId  String?  @map("client_id") @db.Uuid
-  dealId    String?  @map("deal_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  body           String   @db.Text
+  authorId       String   @map("author_id") @db.Uuid
+  leadId         String?  @map("lead_id") @db.Uuid
+  clientId       String?  @map("client_id") @db.Uuid
+  dealId         String?  @map("deal_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   author User    @relation(fields: [authorId], references: [id], onDelete: Restrict)
   lead   Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
   client Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
   deal   Deal?   @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
   @@index([leadId, createdAt])
   @@index([clientId, createdAt])
   @@index([dealId, createdAt])
@@ -713,8 +783,9 @@ model Agent {
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  lastSync  AgentSync?      @relation(fields: [lastSyncId], references: [id], onDelete: SetNull)
+  lastSync  AgentSync?          @relation(fields: [lastSyncId], references: [id], onDelete: SetNull)
   revisions AgentRevision[]
+  contracts OrganizationAgent[]
 
   @@index([status])
   @@index([company])
@@ -761,4 +832,443 @@ model AgentSync {
 
   @@index([startedAt])
   @@map("agent_syncs")
+}
+
+// -----------------------------------------------------------------------------
+// Multiempresa
+//
+// Cada usuário pertence a uma empresa (organização). A empresa PLATFORM é a Azul
+// (equipe interna); as CUSTOMER são as microempresas clientes. Todos os dados de
+// CRM, agentes, IA, créditos, suporte e WhatsApp têm organization_id e são lidos
+// sempre pelo cliente filtrado por empresa (src/core/database/tenant.ts).
+// -----------------------------------------------------------------------------
+
+enum OrganizationKind {
+  PLATFORM
+  CUSTOMER
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Organization {
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  /// Identificador estável (a empresa da plataforma é "azul").
+  slug                    String             @unique @db.VarChar(60)
+  kind                    OrganizationKind   @default(CUSTOMER)
+  status                  OrganizationStatus @default(ACTIVE)
+  /// Razão social ou nome completo.
+  name                    String             @db.VarChar(200)
+  tradeName               String?            @map("trade_name") @db.VarChar(200)
+  /// CPF (11) ou CNPJ (14), somente dígitos.
+  document                String?            @unique @db.VarChar(14)
+  email                   String?            @db.VarChar(254)
+  phone                   String?            @db.VarChar(32)
+  /// Preenchido quando o quiz do primeiro acesso é concluído.
+  onboardingCompletedAt   DateTime?          @map("onboarding_completed_at") @db.Timestamptz(3)
+  onboardingCompletedById String?            @map("onboarding_completed_by_id") @db.Uuid
+  /// Saldo de créditos (o extrato fica em credit_transactions).
+  creditBalance           Int                @default(0) @map("credit_balance")
+  /// Edições básicas grátis por mês. Nulo = padrão da plataforma.
+  freeEditsPerMonth       Int?               @map("free_edits_per_month")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  onboardingCompletedBy User? @relation("OrganizationOnboardedBy", fields: [onboardingCompletedById], references: [id], onDelete: SetNull)
+
+  users              User[]
+  leads              Lead[]
+  clients            Client[]
+  clientContacts     ClientContact[]
+  clientAddresses    ClientAddress[]
+  pipelines          Pipeline[]
+  pipelineStages     PipelineStage[]
+  deals              Deal[]
+  dealStageChanges   DealStageChange[]
+  activities         Activity[]
+  notes              Note[]
+  leadSources        LeadSource[]
+  segments           Segment[]
+  profile            OrganizationProfile?
+  knowledgeEntries   KnowledgeEntry[]
+  agents             OrganizationAgent[]
+  agentRevisions     OrganizationAgentRevision[]
+  aiConversations    AiConversation[]
+  aiMessages         AiMessage[]
+  creditTransactions CreditTransaction[]
+  creditOrders       CreditOrder[]
+  tickets            SupportTicket[]
+  supportMessages    SupportMessage[]
+  whatsappChannel    WhatsAppChannel?
+
+  @@index([kind, status])
+  @@map("organizations")
+}
+
+/// Respostas do quiz do primeiro acesso (rascunho e versão final).
+model OrganizationProfile {
+  organizationId String    @id @map("organization_id") @db.Uuid
+  quizVersion    Int       @map("quiz_version")
+  answers        Json
+  /// Último passo salvo (para retomar o quiz).
+  currentStep    Int       @default(0) @map("current_step")
+  submittedAt    DateTime? @map("submitted_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("organization_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// Base de conhecimento ("LLM próprio" de cada empresa)
+// -----------------------------------------------------------------------------
+
+enum KnowledgeKind {
+  COMPANY
+  PRODUCTS
+  AUDIENCE
+  SERVICE
+  TONE
+  GOALS
+  FAQ
+  POLICIES
+  RESTRICTIONS
+  CONTACT
+  OTHER
+}
+
+enum KnowledgeSource {
+  ONBOARDING
+  MANUAL
+}
+
+model KnowledgeEntry {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  kind           KnowledgeKind
+  title          String          @db.VarChar(200)
+  content        String          @db.Text
+  source         KnowledgeSource @default(MANUAL)
+  /// Chave estável das entradas geradas pelo quiz (ex.: "onboarding:products").
+  sourceKey      String?         @map("source_key") @db.VarChar(80)
+  active         Boolean         @default(true)
+  createdById    String?         @map("created_by_id") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, sourceKey])
+  @@index([organizationId, active])
+  @@map("knowledge_entries")
+}
+
+// -----------------------------------------------------------------------------
+// Agentes contratadas por empresa
+// -----------------------------------------------------------------------------
+
+enum OrganizationAgentStatus {
+  SETUP
+  ACTIVE
+  PAUSED
+}
+
+enum AgentEditKind {
+  CONTRACT
+  BASIC
+  ADVANCED
+  ADMIN
+}
+
+model OrganizationAgent {
+  id              String                  @id @default(uuid(7)) @db.Uuid
+  organizationId  String                  @map("organization_id") @db.Uuid
+  /// Agente do catálogo (cofre) em que esta se baseia.
+  baseAgentId     String                  @map("base_agent_id") @db.Uuid
+  displayName     String                  @map("display_name") @db.VarChar(80)
+  purpose         String?                 @db.VarChar(300)
+  status          OrganizationAgentStatus @default(SETUP)
+  /// Configuração editável pelo cliente (ver src/features/org-agents/config.ts).
+  config          Json
+  version         Int                     @default(1)
+  whatsappEnabled Boolean                 @default(false) @map("whatsapp_enabled")
+  contractedAt    DateTime                @default(now()) @map("contracted_at") @db.Timestamptz(3)
+  contractedById  String?                 @map("contracted_by_id") @db.Uuid
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  baseAgent     Agent                       @relation(fields: [baseAgentId], references: [id], onDelete: Restrict)
+  contractedBy  User?                       @relation("OrganizationAgentContractedBy", fields: [contractedById], references: [id], onDelete: SetNull)
+  revisions     OrganizationAgentRevision[]
+  conversations AiConversation[]
+  tickets       SupportTicket[]
+
+  @@unique([organizationId, baseAgentId])
+  @@index([organizationId, status])
+  @@map("organization_agents")
+}
+
+model OrganizationAgentRevision {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  agentId        String        @map("agent_id") @db.Uuid
+  version        Int
+  kind           AgentEditKind
+  config         Json
+  changes        Json?
+  summary        String        @db.VarChar(300)
+  /// Créditos debitados por esta edição (0 = edição grátis).
+  creditsSpent   Int           @default(0) @map("credits_spent")
+  actorId        String?       @map("actor_id") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agent        OrganizationAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  actor        User?             @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([agentId, version])
+  @@index([organizationId, kind, createdAt])
+  @@map("organization_agent_revisions")
+}
+
+// -----------------------------------------------------------------------------
+// Aba IA: conversas de configuração das agentes
+// -----------------------------------------------------------------------------
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+}
+
+model AiConversation {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  agentId        String   @map("agent_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agent        OrganizationAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     AiMessage[]
+
+  @@unique([agentId, userId])
+  @@index([organizationId])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  role           AiMessageRole
+  content        String        @db.Text
+  /// Edição aplicada ou sugerida nesta mensagem (tipo, versão, créditos).
+  meta           Json?
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+// -----------------------------------------------------------------------------
+// Créditos
+// -----------------------------------------------------------------------------
+
+enum CreditTransactionType {
+  GRANT
+  PURCHASE
+  CONSUMPTION
+  REFUND
+  ADJUSTMENT
+}
+
+/// Extrato somente inclusão: cada linha guarda o saldo resultante.
+model CreditTransaction {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  type           CreditTransactionType
+  /// Positivo = entrada, negativo = consumo.
+  amount         Int
+  balanceAfter   Int                   @map("balance_after")
+  description    String                @db.VarChar(300)
+  referenceType  String?               @map("reference_type") @db.VarChar(60)
+  referenceId    String?               @map("reference_id") @db.VarChar(64)
+  actorId        String?               @map("actor_id") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@map("credit_transactions")
+}
+
+/// Pacotes de créditos à venda (definidos pela equipe Azul).
+model CreditPackage {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  name       String   @db.VarChar(80)
+  credits    Int
+  priceCents Int      @map("price_cents")
+  active     Boolean  @default(true)
+  position   Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orders CreditOrder[]
+
+  @@map("credit_packages")
+}
+
+enum CreditOrderStatus {
+  PENDING_PAYMENT
+  PAID
+  CANCELED
+}
+
+/// Pedido de compra de créditos. Sem meio de pagamento conectado, a equipe Azul confirma manualmente.
+model CreditOrder {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  number         Int               @unique @default(autoincrement())
+  organizationId String            @map("organization_id") @db.Uuid
+  packageId      String?           @map("package_id") @db.Uuid
+  packageName    String            @map("package_name") @db.VarChar(80)
+  credits        Int
+  priceCents     Int               @map("price_cents")
+  status         CreditOrderStatus @default(PENDING_PAYMENT)
+  requestedById  String            @map("requested_by_id") @db.Uuid
+  decidedById    String?           @map("decided_by_id") @db.Uuid
+  decidedAt      DateTime?         @map("decided_at") @db.Timestamptz(3)
+  decisionNote   String?           @map("decision_note") @db.VarChar(300)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  package      CreditPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  requestedBy  User           @relation("CreditOrderRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy    User?          @relation("CreditOrderDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+  @@index([status, createdAt])
+  @@map("credit_orders")
+}
+
+// -----------------------------------------------------------------------------
+// Suporte
+// -----------------------------------------------------------------------------
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketCategory {
+  AGENT
+  WHATSAPP
+  CRM
+  CREDITS
+  ACCESS
+  OTHER
+}
+
+model SupportTicket {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  number             Int            @unique @default(autoincrement())
+  organizationId     String         @map("organization_id") @db.Uuid
+  requesterId        String         @map("requester_id") @db.Uuid
+  assigneeId         String?        @map("assignee_id") @db.Uuid
+  agentId            String?        @map("agent_id") @db.Uuid
+  subject            String         @db.VarChar(200)
+  description        String         @db.Text
+  category           TicketCategory @default(OTHER)
+  priority           TicketPriority @default(MEDIUM)
+  status             TicketStatus   @default(OPEN)
+  firstResponseDueAt DateTime       @map("first_response_due_at") @db.Timestamptz(3)
+  resolutionDueAt    DateTime       @map("resolution_due_at") @db.Timestamptz(3)
+  firstRespondedAt   DateTime?      @map("first_responded_at") @db.Timestamptz(3)
+  resolvedAt         DateTime?      @map("resolved_at") @db.Timestamptz(3)
+  closedAt           DateTime?      @map("closed_at") @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requester    User               @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignee     User?              @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  agent        OrganizationAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  messages     SupportMessage[]
+
+  @@index([organizationId, status])
+  @@index([status, resolutionDueAt])
+  @@index([assigneeId])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  ticketId       String   @map("ticket_id") @db.Uuid
+  authorId       String   @map("author_id") @db.Uuid
+  body           String   @db.Text
+  /// Nota interna da equipe Azul: nunca aparece para o cliente.
+  internal       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ticket       SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author       User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+// -----------------------------------------------------------------------------
+// WhatsApp (canal por empresa). Sem provedor conectado, nunca fica CONNECTED.
+// -----------------------------------------------------------------------------
+
+enum WhatsAppStatus {
+  NOT_CONNECTED
+  SETUP_REQUESTED
+  CONNECTED
+  DISCONNECTED
+}
+
+model WhatsAppChannel {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @unique @map("organization_id") @db.Uuid
+  /// Número no formato E.164 sem o "+" (ex.: 5511999990000).
+  phoneNumber    String?        @map("phone_number") @db.VarChar(20)
+  displayName    String?        @map("display_name") @db.VarChar(80)
+  status         WhatsAppStatus @default(NOT_CONNECTED)
+  provider       String?        @db.VarChar(40)
+  requestedAt    DateTime?      @map("requested_at") @db.Timestamptz(3)
+  requestedById  String?        @map("requested_by_id") @db.Uuid
+  connectedAt    DateTime?      @map("connected_at") @db.Timestamptz(3)
+  notes          String?        @db.VarChar(500)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requestedBy  User?        @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@map("whatsapp_channels")
 }

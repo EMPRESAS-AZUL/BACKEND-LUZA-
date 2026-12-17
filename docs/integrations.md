@@ -14,9 +14,11 @@ marcadas como "Planejado" na interface (ver [modules.md](modules.md)).
 | Estado das agentes no Métricas (`agentes_whatsapp`, `agentes_mensagens`) | Não conectado: contrato `AgentRuntimeSource` sem adaptador |
 | Regras das agentes no Métricas (`agentes_regras`, só contagem) | Não conectado: contrato `AgentRulesSource` sem adaptador |
 | Execução das agentes (WhatsApp/UAZAPI, Claude) | Fora da LuzIA; nenhuma conexão prevista nesta fase |
-| Envio de e-mail / notificações externas | Não implementado (as notificações são internas, no sino da topbar) |
+| Provedor de IA (respostas do chat das agentes) | Não conectado: `getAiProvider()` retorna `null`; nada é simulado |
+| WhatsApp da empresa cliente | Não conectado: o pedido de conexão abre um chamado; status nunca vira "Conectado" sem adaptador |
+| Envio de e-mail (credenciais de primeiro acesso, notificações) | Não implementado: a senha provisória é exibida uma vez para a equipe entregar |
 | Assinatura de contratos / geração de PDF | Não implementado (Fase 5) |
-| Cobrança / meios de pagamento | Não implementado (Fase 5) |
+| Pagamento de créditos | Não conectado: pedidos ficam "aguardando pagamento" e a equipe confirma manualmente |
 
 ## Princípios da Fase 4 (agentes de IA)
 

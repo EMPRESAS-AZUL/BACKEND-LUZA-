@@ -2,7 +2,8 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { diffChanges, recordAudit } from "@/core/audit/audit.service";
 import type { Actor } from "@/core/auth/types";
-import { db, type DbClient } from "@/core/database/client";
+import type { DbClient } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { errors } from "@/core/errors/app-error";
 import { assertCan } from "@/core/permissions/access";
 import { COMPANY_PROFILE_SETTING_KEY, readCompanyProfile } from "./company-profile";
@@ -20,6 +21,7 @@ import { catalogItemSchema, companyProfileSchema, stageSchema, type CatalogKind 
 // -----------------------------------------------------------------------------
 
 export async function updateCompanyProfile(actor: Actor, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "settings:manage");
   const data = companyProfileSchema.parse(input);
   await db.$transaction(async (tx) => {
@@ -54,14 +56,15 @@ const CATALOG_LABEL: Record<CatalogKind, { entity: string; article: string }> = 
 type CatalogRow = { id: string; name: string; description: string | null; active: boolean; position: number };
 
 /** Acesso tipado às duas tabelas de catálogo, que têm a mesma forma. */
-function catalogRepo(client: DbClient, kind: CatalogKind) {
+function catalogRepo(client: DbClient, kind: CatalogKind, organizationId: string) {
   if (kind === "leadSource") {
     return {
       findById: (id: string) => client.leadSource.findUnique({ where: { id } }) as Promise<CatalogRow | null>,
       findByName: (name: string) =>
         client.leadSource.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { id: true } }),
       maxPosition: async () => (await client.leadSource.aggregate({ _max: { position: true } }))._max.position ?? -1,
-      create: (data: Prisma.LeadSourceCreateInput) => client.leadSource.create({ data, select: { id: true } }),
+      create: (data: Omit<Prisma.LeadSourceUncheckedCreateInput, "organizationId">) =>
+        client.leadSource.create({ data: { ...data, organizationId }, select: { id: true } }),
       update: (id: string, data: Prisma.LeadSourceUpdateInput) => client.leadSource.update({ where: { id }, data }),
       remove: (id: string) => client.leadSource.delete({ where: { id } }),
       usage: async (id: string) =>
@@ -73,7 +76,8 @@ function catalogRepo(client: DbClient, kind: CatalogKind) {
     findByName: (name: string) =>
       client.segment.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { id: true } }),
     maxPosition: async () => (await client.segment.aggregate({ _max: { position: true } }))._max.position ?? -1,
-    create: (data: Prisma.SegmentCreateInput) => client.segment.create({ data, select: { id: true } }),
+    create: (data: Omit<Prisma.SegmentUncheckedCreateInput, "organizationId">) =>
+      client.segment.create({ data: { ...data, organizationId }, select: { id: true } }),
     update: (id: string, data: Prisma.SegmentUpdateInput) => client.segment.update({ where: { id }, data }),
     remove: (id: string) => client.segment.delete({ where: { id } }),
     usage: async (id: string) =>
@@ -82,11 +86,12 @@ function catalogRepo(client: DbClient, kind: CatalogKind) {
 }
 
 export async function createCatalogItem(actor: Actor, kind: CatalogKind, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "crm_settings:manage");
   const data = catalogItemSchema.parse(input);
   const label = CATALOG_LABEL[kind];
   return db.$transaction(async (tx) => {
-    const repo = catalogRepo(tx, kind);
+    const repo = catalogRepo(tx, kind, actor.organizationId);
     if (await repo.findByName(data.name)) throw errors.conflict("Já existe um item com este nome.", { name: ["Nome já utilizado."] });
     const created = await repo.create({ ...data, position: (await repo.maxPosition()) + 1 });
     await recordAudit(tx, actor, {
@@ -100,11 +105,12 @@ export async function createCatalogItem(actor: Actor, kind: CatalogKind, input: 
 }
 
 export async function updateCatalogItem(actor: Actor, kind: CatalogKind, id: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "crm_settings:manage");
   const data = catalogItemSchema.parse(input);
   const label = CATALOG_LABEL[kind];
   await db.$transaction(async (tx) => {
-    const repo = catalogRepo(tx, kind);
+    const repo = catalogRepo(tx, kind, actor.organizationId);
     const current = await repo.findById(id);
     if (!current) throw errors.notFound(label.article);
     const sameName = await repo.findByName(data.name);
@@ -124,10 +130,11 @@ export async function updateCatalogItem(actor: Actor, kind: CatalogKind, id: str
 }
 
 export async function deleteCatalogItem(actor: Actor, kind: CatalogKind, id: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "crm_settings:manage");
   const label = CATALOG_LABEL[kind];
   await db.$transaction(async (tx) => {
-    const repo = catalogRepo(tx, kind);
+    const repo = catalogRepo(tx, kind, actor.organizationId);
     const current = await repo.findById(id);
     if (!current) throw errors.notFound(label.article);
     const usage = await repo.usage(id);
@@ -172,6 +179,7 @@ async function findStage(client: DbClient, stageId: string) {
 }
 
 export async function createStage(actor: Actor, pipelineId: string, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "crm_settings:manage");
   const data = stageSchema.parse(input);
   return db.$transaction(async (tx) => {
@@ -184,7 +192,7 @@ export async function createStage(actor: Actor, pipelineId: string, input: unkno
     if (duplicate) throw errors.conflict("Já existe uma etapa com este nome.", { name: ["Nome já utilizado."] });
     const last = await tx.pipelineStage.aggregate({ where: { pipelineId }, _max: { position: true } });
     const stage = await tx.pipelineStage.create({
-      data: { ...data, pipelineId, position: (last._max.position ?? -1) + 1 },
+      data: { ...data, pipelineId, position: (last._max.position ?? -1) + 1, organizationId: actor.organizationId },
       select: { id: true },
     });
     await recordAudit(tx, actor, {
@@ -199,6 +207,7 @@ export async function createStage(actor: Actor, pipelineId: string, input: unkno
 }
 
 export async function updateStage(actor: Actor, stageId: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "crm_settings:manage");
   const data = stageSchema.parse(input);
   await db.$transaction(async (tx) => {
@@ -236,6 +245,7 @@ export async function updateStage(actor: Actor, stageId: string, input: unknown)
 
 /** Troca a etapa de posição com a vizinha (acima ou abaixo). */
 export async function moveStage(actor: Actor, stageId: string, direction: "up" | "down"): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "crm_settings:manage");
   await db.$transaction(async (tx) => {
     const current = await findStage(tx, stageId);
@@ -264,6 +274,7 @@ export async function moveStage(actor: Actor, stageId: string, direction: "up" |
 }
 
 export async function deleteStage(actor: Actor, stageId: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "crm_settings:manage");
   await db.$transaction(async (tx) => {
     const current = await findStage(tx, stageId);

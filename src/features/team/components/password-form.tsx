@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { formResolver, handleActionResult } from "@/components/forms/action-form";
@@ -11,7 +12,19 @@ import { changeOwnPasswordAction, resetUserPasswordAction } from "../actions";
 import { ownPasswordChangeSchema, passwordResetSchema, type OwnPasswordChangeInput } from "../schemas";
 
 /** Troca da própria senha (mode "own") ou redefinição por administrador (mode "reset"). */
-export function PasswordForm({ mode, userId, onDone }: { mode: "own" | "reset"; userId?: string; onDone?: () => void }) {
+export function PasswordForm({
+  mode,
+  userId,
+  onDone,
+  redirectTo,
+}: {
+  mode: "own" | "reset";
+  userId?: string;
+  onDone?: () => void;
+  /** Após sucesso, recarrega nesta rota (ex.: primeiro acesso). */
+  redirectTo?: string;
+}) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const form = useForm<OwnPasswordChangeInput>({
     resolver: formResolver<OwnPasswordChangeInput>(mode === "own" ? ownPasswordChangeSchema : passwordResetSchema),
@@ -26,6 +39,10 @@ export function PasswordForm({ mode, userId, onDone }: { mode: "own" | "reset"; 
       if (handleActionResult(result, form)) {
         form.reset();
         onDone?.();
+        if (redirectTo) {
+          router.replace(redirectTo);
+          router.refresh();
+        }
       }
     });
   });

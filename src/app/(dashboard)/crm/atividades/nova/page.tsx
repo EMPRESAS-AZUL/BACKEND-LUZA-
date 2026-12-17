@@ -19,9 +19,9 @@ export default async function NewActivityPage() {
   const canAssign = can(auth.user, "activities:view_all");
   const [leads, clients, deals, owners] = await Promise.all([
     can(auth.user, "leads:read") ? listOpenLeadOptions(auth.user) : Promise.resolve([]),
-    can(auth.user, "clients:read") ? listClientOptions() : Promise.resolve([]),
+    can(auth.user, "clients:read") ? listClientOptions(auth.user) : Promise.resolve([]),
     can(auth.user, "deals:read") ? listOpenDealOptions(auth.user) : Promise.resolve([]),
-    canAssign ? listOwnerOptions() : Promise.resolve([]),
+    canAssign ? listOwnerOptions(auth.user) : Promise.resolve([]),
   ]);
 
   return (

@@ -1,7 +1,8 @@
 import "server-only";
 import { diffChanges, recordAudit } from "@/core/audit/audit.service";
 import type { Actor } from "@/core/auth/types";
-import { db, type DbClient } from "@/core/database/client";
+import type { DbClient } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { errors } from "@/core/errors/app-error";
 import { assertCan } from "@/core/permissions/access";
 import { formatDocument } from "@/lib/br-documents";
@@ -32,7 +33,7 @@ const CLIENT_FIELDS = [
 
 async function assertDocumentAvailable(client: DbClient, document: string | null, exceptId?: string): Promise<void> {
   if (!document) return;
-  const existing = await client.client.findUnique({ where: { document }, select: { id: true, name: true, deletedAt: true } });
+  const existing = await client.client.findFirst({ where: { document }, select: { id: true, name: true, deletedAt: true } });
   if (existing && existing.id !== exceptId) {
     const detail = existing.deletedAt ? " (cliente excluído)" : ` (${existing.name})`;
     throw errors.conflict(`Já existe um cliente com o documento ${formatDocument(document)}${detail}.`, {
@@ -51,9 +52,9 @@ async function findClient(client: DbClient, id: string) {
 export async function createClientRecord(tx: DbClient, actor: Actor, data: ClientData): Promise<{ id: string; number: number }> {
   await assertDocumentAvailable(tx, data.document);
   await assertCatalogItems(tx, data);
-  if (data.ownerId) await assertActiveUser(tx, data.ownerId);
+  if (data.ownerId) await assertActiveUser(tx, actor, data.ownerId);
   const created = await tx.client.create({
-    data: { ...data, ownerId: data.ownerId ?? actor.id, createdById: actor.id },
+    data: { ...data, ownerId: data.ownerId ?? actor.id, createdById: actor.id, organizationId: actor.organizationId },
     select: { id: true, number: true },
   });
   await recordAudit(tx, actor, {
@@ -66,19 +67,21 @@ export async function createClientRecord(tx: DbClient, actor: Actor, data: Clien
 }
 
 export async function createClient(actor: Actor, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "clients:create");
   const data = clientSchema.parse(input);
   return db.$transaction((tx) => createClientRecord(tx, actor, data));
 }
 
 export async function updateClient(actor: Actor, id: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "clients:update");
   const data = clientSchema.parse(input);
   await db.$transaction(async (tx) => {
     const current = await findClient(tx, id);
     await assertDocumentAvailable(tx, data.document, id);
     await assertCatalogItems(tx, data);
-    if (data.ownerId && data.ownerId !== current.ownerId) await assertActiveUser(tx, data.ownerId);
+    if (data.ownerId && data.ownerId !== current.ownerId) await assertActiveUser(tx, actor, data.ownerId);
     await tx.client.update({ where: { id }, data });
     const changes = diffChanges(current, data, CLIENT_FIELDS);
     if (changes) {
@@ -95,6 +98,7 @@ export async function updateClient(actor: Actor, id: string, input: unknown): Pr
 
 /** Exclusão lógica. Bloqueada enquanto houver oportunidades em andamento. */
 export async function deleteClient(actor: Actor, id: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "clients:delete");
   await db.$transaction(async (tx) => {
     const current = await findClient(tx, id);
@@ -117,6 +121,7 @@ export async function deleteClient(actor: Actor, id: string): Promise<void> {
 // -----------------------------------------------------------------------------
 
 export async function saveContact(actor: Actor, clientId: string, contactId: string | null, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "clients:update");
   const data = contactSchema.parse(input);
   return db.$transaction(async (tx) => {
@@ -141,7 +146,7 @@ export async function saveContact(actor: Actor, clientId: string, contactId: str
       }
       return { id: contactId };
     }
-    const created = await tx.clientContact.create({ data: { ...data, clientId }, select: { id: true } });
+    const created = await tx.clientContact.create({ data: { ...data, clientId, organizationId: actor.organizationId }, select: { id: true } });
     await recordAudit(tx, actor, {
       action: "client_contact.created",
       entityType: "client_contact",
@@ -154,6 +159,7 @@ export async function saveContact(actor: Actor, clientId: string, contactId: str
 }
 
 export async function deleteContact(actor: Actor, clientId: string, contactId: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "clients:update");
   await db.$transaction(async (tx) => {
     const owner = await findClient(tx, clientId);
@@ -175,6 +181,7 @@ export async function deleteContact(actor: Actor, clientId: string, contactId: s
 // -----------------------------------------------------------------------------
 
 export async function saveAddress(actor: Actor, clientId: string, addressId: string | null, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "clients:update");
   const data = addressSchema.parse(input);
   return db.$transaction(async (tx) => {
@@ -201,7 +208,7 @@ export async function saveAddress(actor: Actor, clientId: string, addressId: str
       }
       return { id: addressId };
     }
-    const created = await tx.clientAddress.create({ data: { ...data, isPrimary, clientId }, select: { id: true } });
+    const created = await tx.clientAddress.create({ data: { ...data, isPrimary, clientId, organizationId: actor.organizationId }, select: { id: true } });
     await recordAudit(tx, actor, {
       action: "client_address.created",
       entityType: "client_address",
@@ -214,6 +221,7 @@ export async function saveAddress(actor: Actor, clientId: string, addressId: str
 }
 
 export async function deleteAddress(actor: Actor, clientId: string, addressId: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "clients:update");
   await db.$transaction(async (tx) => {
     const owner = await findClient(tx, clientId);

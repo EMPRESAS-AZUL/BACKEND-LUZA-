@@ -38,8 +38,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/crm/leads"
   const seesAll = ownershipScope(auth.user, "leads") === null;
   const [{ items, total }, sources, owners] = await Promise.all([
     listLeads(auth.user, filters),
-    listSourceOptions(),
-    seesAll ? listOwnerOptions() : Promise.resolve([]),
+    listSourceOptions(auth.user),
+    seesAll ? listOwnerOptions(auth.user) : Promise.resolve([]),
   ]);
   const filtered = Boolean(filters.q || filters.status || filters.ownerId || filters.sourceId);
 

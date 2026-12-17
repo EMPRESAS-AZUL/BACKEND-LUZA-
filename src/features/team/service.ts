@@ -7,7 +7,7 @@ import type { Actor } from "@/core/auth/types";
 import { db, type DbClient } from "@/core/database/client";
 import { errors } from "@/core/errors/app-error";
 import { assertCan } from "@/core/permissions/access";
-import { SUPERADMIN_ROLE_KEY, isPermissionKey } from "@/core/permissions/catalog";
+import { SUPERADMIN_ROLE_KEY, isCustomerRole, isPermissionKey } from "@/core/permissions/catalog";
 import {
   ownPasswordChangeSchema,
   passwordResetSchema,
@@ -34,9 +34,15 @@ async function activeSuperAdminCount(client: DbClient, excludeUserId?: string): 
   });
 }
 
-async function resolveRoles(client: DbClient, actor: Actor, roleIds: string[]) {
+export async function resolveRoles(client: DbClient, actor: Actor, roleIds: string[], audience: "internal" | "customer" = "internal") {
   const roles = await client.role.findMany({ where: { id: { in: roleIds } }, select: { id: true, key: true, name: true } });
   if (roles.length !== new Set(roleIds).size) throw errors.validation({ roleIds: ["Função inválida."] });
+  // Funções de cliente só para usuários de empresas clientes, e vice-versa.
+  if (roles.some((role) => isCustomerRole(role.key) !== (audience === "customer"))) {
+    throw errors.validation({
+      roleIds: [audience === "customer" ? "Use uma função de cliente." : "Funções de cliente não podem ser dadas à equipe interna."],
+    });
+  }
   if (roles.some((role) => role.key === SUPERADMIN_ROLE_KEY) && !actor.isSuperAdmin) {
     throw errors.forbidden("Somente superadministradores podem conceder a função de superadministrador.");
   }
@@ -71,6 +77,7 @@ export async function createUser(actor: Actor, input: unknown): Promise<{ id: st
         jobTitle: data.jobTitle,
         phone: data.phone,
         departmentId: data.departmentId,
+        organizationId: actor.organizationId,
         preference: { create: {} },
         roles: { create: roles.map((role) => ({ roleId: role.id, grantedById: actor.id })) },
       },
@@ -94,7 +101,7 @@ export async function updateUser(actor: Actor, userId: string, input: unknown): 
 
   await db.$transaction(async (tx) => {
     const current = await tx.user.findFirst({
-      where: { id: userId, deletedAt: null },
+      where: { id: userId, organizationId: actor.organizationId, deletedAt: null },
       include: { roles: { include: { role: { select: { id: true, key: true } } } } },
     });
     if (!current) throw errors.notFound("Usuário");
@@ -161,7 +168,7 @@ export async function setUserStatus(actor: Actor, userId: string, status: "ACTIV
   }
   await db.$transaction(async (tx) => {
     const user = await tx.user.findFirst({
-      where: { id: userId, deletedAt: null },
+      where: { id: userId, organizationId: actor.organizationId, deletedAt: null },
       select: { id: true, name: true, status: true, roles: { select: { role: { select: { key: true } } } } },
     });
     if (!user) throw errors.notFound("Usuário");
@@ -190,7 +197,7 @@ export async function resetUserPassword(actor: Actor, userId: string, input: unk
   assertCan(actor, "users:manage");
   const data = passwordResetSchema.parse(input);
   const target = await db.user.findFirst({
-    where: { id: userId, deletedAt: null },
+    where: { id: userId, organizationId: actor.organizationId, deletedAt: null },
     select: { id: true, name: true, roles: { select: { role: { select: { key: true } } } } },
   });
   if (!target) throw errors.notFound("Usuário");
@@ -214,6 +221,8 @@ export async function resetUserPassword(actor: Actor, userId: string, input: unk
 export async function revokeSessionsOf(actor: Actor, userId: string, options: { exceptSessionId?: string } = {}): Promise<number> {
   if (userId !== actor.id) assertCan(actor, "users:manage");
   return db.$transaction(async (tx) => {
+    const target = await tx.user.count({ where: { id: userId, organizationId: actor.organizationId } });
+    if (!target) throw errors.notFound("Usuário");
     const revoked = await revokeUserSessions(tx, userId, options);
     await recordAudit(tx, actor, {
       action: "user.sessions_revoked",
@@ -233,9 +242,15 @@ export async function changeOwnPassword(actor: Actor & { sessionId: string }, in
   if (!user || !(await verifyPassword(user.passwordHash, data.currentPassword))) {
     throw errors.validation({ currentPassword: ["Senha atual incorreta."] }, "Senha atual incorreta.");
   }
+  if (data.password === data.currentPassword) {
+    throw errors.validation({ password: ["A nova senha precisa ser diferente da atual."] });
+  }
   const passwordHash = await hashPassword(data.password);
   await db.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: actor.id }, data: { passwordHash, passwordChangedAt: new Date() } });
+    await tx.user.update({
+      where: { id: actor.id },
+      data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
+    });
     const revoked = await revokeUserSessions(tx, actor.id, { exceptSessionId: actor.sessionId });
     await recordAudit(tx, actor, {
       action: "user.password_changed",

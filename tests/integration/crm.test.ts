@@ -9,6 +9,7 @@ import { createDeal, moveDeal } from "@/features/crm/deals/service";
 import { getLeadDetail, listLeads } from "@/features/crm/leads/queries";
 import { convertLead, createLead, updateLead } from "@/features/crm/leads/service";
 import { listEntityTimeline } from "@/features/crm/shared/timeline";
+import { PLATFORM_ORGANIZATION_ID } from "@/features/organizations/constants";
 import { createTestUser, unique, type TestUser } from "./helpers";
 
 async function errorCode(promise: Promise<unknown>): Promise<string | null> {
@@ -19,7 +20,7 @@ async function errorCode(promise: Promise<unknown>): Promise<string | null> {
 }
 
 async function stagesByName() {
-  const pipeline = await db.pipeline.findFirstOrThrow({ where: { isDefault: true }, include: { stages: true } });
+  const pipeline = await db.pipeline.findFirstOrThrow({ where: { isDefault: true, organizationId: PLATFORM_ORGANIZATION_ID }, include: { stages: true } });
   return Object.fromEntries(pipeline.stages.map((stage) => [stage.name, stage]));
 }
 

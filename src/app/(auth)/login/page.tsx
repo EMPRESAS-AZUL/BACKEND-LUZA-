@@ -23,13 +23,13 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
         <div className="relative z-10 max-w-md">
           <p className="text-2xl leading-snug font-semibold tracking-tight">
-            Gestão comercial, operação e agentes de IA em um só lugar.
+            Agentes de IA, CRM e atendimento para a sua empresa.
           </p>
           <p className="mt-3 text-sm leading-relaxed opacity-70">
-            Plataforma interna da LuzIA para acompanhar leads, clientes, oportunidades e a implantação dos agentes.
+            As agentes da Azul treinadas com o conhecimento do seu negócio, junto com CRM, suporte e WhatsApp.
           </p>
         </div>
-        <p className="text-xs opacity-50">Acesso restrito a colaboradores autorizados.</p>
+        <p className="text-xs opacity-50">Acesso para empresas clientes e equipe Azul.</p>
         <div aria-hidden className="pointer-events-none absolute -right-24 -bottom-24 size-80 rounded-full border border-on-navy/10" />
         <div aria-hidden className="pointer-events-none absolute -right-8 -bottom-8 size-48 rounded-full border border-gold-mark/30" />
       </aside>
@@ -40,12 +40,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <Logo />
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-ink">Entrar na plataforma</h1>
-          <p className="mt-1 text-sm text-ink-2">Use seu e-mail corporativo e sua senha.</p>
+          <p className="mt-1 text-sm text-ink-2">Use o e-mail e a senha que você recebeu.</p>
           <div className="mt-6 rounded-surface border border-line bg-panel p-5 shadow-surface">
             <LoginForm next={next} />
           </div>
           <p className="mt-6 text-xs leading-relaxed text-ink-3">
-            Esqueceu a senha? Solicite a redefinição a um administrador da plataforma.
+            Esqueceu a senha? Peça uma nova senha provisória à equipe Azul.
           </p>
         </div>
       </main>

@@ -44,7 +44,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/crm/a
   const [{ items, total }, highlighted, owners] = await Promise.all([
     listActivities(auth.user, filters),
     highlightId ? getActivity(auth.user, highlightId) : Promise.resolve(null),
-    listOwnerOptions(),
+    listOwnerOptions(auth.user),
   ]);
   const permissions = {
     canUpdate: can(auth.user, "activities:update"),

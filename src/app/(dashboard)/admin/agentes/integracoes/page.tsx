@@ -26,7 +26,7 @@ export default async function AgentIntegrationsPage() {
       <PageHeader
         title="Integrações"
         description="Pontos de conexão entre a LuzIA e os sistemas onde as agentes rodam. O status é calculado agora, a partir da configuração real deste computador: nada é simulado."
-        breadcrumbs={[{ label: "Agentes IA" }, { label: "Integrações" }]}
+        breadcrumbs={[{ label: "Administração" }, { label: "Integrações" }]}
       />
       <div className="flex max-w-4xl flex-col gap-4">
         {integrations.map((integration) => {

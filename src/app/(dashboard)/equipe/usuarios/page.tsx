@@ -30,7 +30,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/equipe/usu
     roleId: uuidParam(params, "funcao"),
     page: pageParam(params),
   };
-  const [{ items, total }, roles] = await Promise.all([listUsers(filters), listRoleOptions()]);
+  const [{ items, total }, roles] = await Promise.all([listUsers(auth.user, filters), listRoleOptions()]);
   const canManage = can(auth.user, "users:manage");
   const filtered = Boolean(filters.q || filters.status || filters.roleId);
 

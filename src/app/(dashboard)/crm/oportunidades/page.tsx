@@ -14,7 +14,7 @@ import { authorizePage } from "@/core/auth/current-user";
 import { can, ownershipScope } from "@/core/permissions/access";
 import { listDeals } from "@/features/crm/deals/queries";
 import { DEAL_STATUS, enumOptions, stageDotClass } from "@/features/crm/shared/labels";
-import { getDefaultPipeline, listOwnerOptions } from "@/features/crm/shared/lookups";
+import { getDefaultPipelineOf, listOwnerOptions } from "@/features/crm/shared/lookups";
 import { formatCode, formatCurrency, formatDateOnly, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PAGE_SIZE, enumParam, pageParam, stringParam, uuidParam } from "@/lib/search-params";
@@ -35,8 +35,8 @@ export default async function DealsPage({ searchParams }: PageProps<"/crm/oportu
   };
   const [{ items, total, totalValue }, pipeline, owners] = await Promise.all([
     listDeals(auth.user, filters),
-    getDefaultPipeline(),
-    seesAll ? listOwnerOptions() : Promise.resolve([]),
+    getDefaultPipelineOf(auth.user),
+    seesAll ? listOwnerOptions(auth.user) : Promise.resolve([]),
   ]);
   const filtered = Boolean(filters.q || filters.status || filters.stageId || filters.ownerId);
 

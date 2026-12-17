@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "CRM e pipeline" };
 export default async function CrmSettingsPage() {
   const auth = await authorizePage("crm_settings:manage");
   if (!auth.allowed) return <AccessDenied permission="crm_settings:manage" />;
-  const [pipeline, sources, segments] = await Promise.all([getDefaultPipelineForSettings(), listLeadSources(), listSegments()]);
+  const [pipeline, sources, segments] = await Promise.all([getDefaultPipelineForSettings(auth.user), listLeadSources(auth.user), listSegments(auth.user)]);
 
   return (
     <>

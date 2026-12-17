@@ -15,7 +15,7 @@ import { DealForm } from "@/features/crm/deals/components/deal-form";
 import { getDealDetail } from "@/features/crm/deals/queries";
 import { Timeline } from "@/features/crm/shared/components/timeline";
 import { DEAL_STATUS } from "@/features/crm/shared/labels";
-import { getDefaultPipeline, listOwnerOptions } from "@/features/crm/shared/lookups";
+import { getDefaultPipelineOf, listOwnerOptions } from "@/features/crm/shared/lookups";
 import { listEntityTimeline } from "@/features/crm/shared/timeline";
 import { formatCode, formatCurrency, formatDateOnly, formatDateTime, toDateInputValue } from "@/lib/format";
 import { isUuid } from "@/lib/search-params";
@@ -33,8 +33,8 @@ export default async function DealDetailPage({ params }: PageProps<"/crm/oportun
   const canEdit = can(auth.user, "deals:update");
   const canAssign = can(auth.user, "deals:view_all");
   const [owners, pipeline, timeline] = await Promise.all([
-    listOwnerOptions(),
-    canEdit ? getDefaultPipeline() : Promise.resolve(null),
+    listOwnerOptions(auth.user),
+    canEdit ? getDefaultPipelineOf(auth.user) : Promise.resolve(null),
     listEntityTimeline(auth.user, { entityType: "deal", entityId: deal.id }),
   ]);
   // A troca de etapa usa as etapas ativas do pipeline da própria oportunidade.

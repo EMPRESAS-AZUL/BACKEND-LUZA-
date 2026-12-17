@@ -1,5 +1,6 @@
 import "server-only";
-import { db } from "@/core/database/client";
+import type { DbClient } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import type { Actor } from "@/core/auth/types";
 import { ownershipScope, type OwnedResource, type OwnershipScope } from "@/core/permissions/access";
 import { ownedWhere } from "./scope";
@@ -23,7 +24,7 @@ const SCOPED_ENTITY: Record<string, OwnedResource | undefined> = {
  * Ids, entre os informados, que o usuário pode ver dentro do escopo de propriedade.
  * Registros excluídos não são encontrados e, por isso, ficam ocultos para quem tem escopo restrito.
  */
-async function visibleIds(resource: OwnedResource, ids: string[], scope: OwnershipScope): Promise<Set<string>> {
+async function visibleIds(db: DbClient, resource: OwnedResource, ids: string[], scope: OwnershipScope): Promise<Set<string>> {
   const where = { id: { in: ids }, ...ownedWhere(scope) };
   const select = { id: true } as const;
   const rows =
@@ -44,6 +45,7 @@ async function visibleIds(resource: OwnedResource, ids: string[], scope: Ownersh
  * oportunidades de outro vendedor ligadas a ele não são.
  */
 export async function listEntityTimeline(actor: Actor, target: TimelineTarget, limit = 50) {
+  const db = scopedDb(actor);
   const { entityType, entityId } = target;
   const rows = await db.auditLog.findMany({
     where: {
@@ -77,7 +79,7 @@ export async function listEntityTimeline(actor: Actor, target: TimelineTarget, l
   const allowed = new Map<OwnedResource, Set<string>>();
   await Promise.all(
     [...candidates].map(async ([resource, ids]) => {
-      allowed.set(resource, await visibleIds(resource, [...ids], ownershipScope(actor, resource)));
+      allowed.set(resource, await visibleIds(db, resource, [...ids], ownershipScope(actor, resource)));
     }),
   );
 

@@ -1,7 +1,8 @@
 import "server-only";
 import { diffChanges, recordAudit } from "@/core/audit/audit.service";
 import type { Actor } from "@/core/auth/types";
-import { db, type DbClient } from "@/core/database/client";
+import type { DbClient } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { errors } from "@/core/errors/app-error";
 import { assertCan, can, isWithinScope, ownershipScope } from "@/core/permissions/access";
 import { notify } from "@/features/notifications/service";
@@ -74,11 +75,12 @@ export async function createDealRecord(tx: DbClient, actor: Actor, data: DealCre
   if (stage.kind !== "OPEN") throw errors.validation({ stageId: ["A oportunidade deve começar em uma etapa em andamento."] });
 
   const ownerId = resolveOwner(actor, data.ownerId);
-  if (ownerId !== actor.id) await assertActiveUser(tx, ownerId);
+  if (ownerId !== actor.id) await assertActiveUser(tx, actor, ownerId);
   const links = await resolveLinks(tx, actor, data);
 
   const deal = await tx.deal.create({
     data: {
+      organizationId: actor.organizationId,
       title: data.title,
       pipelineId: pipeline.id,
       stageId: stage.id,
@@ -95,7 +97,9 @@ export async function createDealRecord(tx: DbClient, actor: Actor, data: DealCre
     },
     select: { id: true, number: true },
   });
-  await tx.dealStageChange.create({ data: { dealId: deal.id, fromStageId: null, toStageId: stage.id, changedById: actor.id } });
+  await tx.dealStageChange.create({
+    data: { dealId: deal.id, fromStageId: null, toStageId: stage.id, changedById: actor.id, organizationId: actor.organizationId },
+  });
   await recordAudit(tx, actor, {
     action: "deal.created",
     entityType: "deal",
@@ -115,18 +119,20 @@ export async function createDealRecord(tx: DbClient, actor: Actor, data: DealCre
 }
 
 export async function createDeal(actor: Actor, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "deals:create");
   const data = dealCreateSchema.parse(input);
   return db.$transaction((tx) => createDealRecord(tx, actor, data));
 }
 
 export async function updateDeal(actor: Actor, id: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "deals:update");
   const data = dealUpdateSchema.parse(input);
   await db.$transaction(async (tx) => {
     const current = await loadDeal(tx, actor, id);
     const ownerId = resolveOwner(actor, data.ownerId, current.ownerId);
-    if (ownerId !== current.ownerId) await assertActiveUser(tx, ownerId);
+    if (ownerId !== current.ownerId) await assertActiveUser(tx, actor, ownerId);
     const next = { ...data, ownerId, probability: data.probability ?? current.stage.probability };
     await tx.deal.update({ where: { id }, data: next });
     const changes = diffChanges({ ...current, value: Number(current.value) }, next, DEAL_FIELDS);
@@ -156,6 +162,7 @@ export async function updateDeal(actor: Actor, id: string, input: unknown): Prom
  * Retorna se houve mudança de etapa.
  */
 export async function moveDeal(actor: Actor, id: string, input: unknown): Promise<{ stageChanged: boolean }> {
+  const db = scopedDb(actor);
   assertCan(actor, "deals:update");
   const data = moveDealSchema.parse(input);
   return db.$transaction(async (tx) => {
@@ -202,7 +209,9 @@ export async function moveDeal(actor: Actor, id: string, input: unknown): Promis
         position,
       },
     });
-    await tx.dealStageChange.create({ data: { dealId: id, fromStageId: deal.stageId, toStageId: stage.id, changedById: actor.id } });
+    await tx.dealStageChange.create({
+      data: { dealId: id, fromStageId: deal.stageId, toStageId: stage.id, changedById: actor.id, organizationId: actor.organizationId },
+    });
     await recordAudit(tx, actor, {
       action: "deal.stage_changed",
       entityType: "deal",
@@ -228,6 +237,7 @@ export async function moveDeal(actor: Actor, id: string, input: unknown): Promis
 }
 
 export async function deleteDeal(actor: Actor, id: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "deals:delete");
   await db.$transaction(async (tx) => {
     const current = await loadDeal(tx, actor, id);

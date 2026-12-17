@@ -1,33 +1,73 @@
 # Módulos — escopo e status
 
-Status atual de cada módulo da plataforma LuzIA. "Implementado" significa que o módulo tem
-banco, regras no servidor, permissões, telas e testes. "Planejado" significa que o módulo
-**ainda não existe**: o menu mostra o item com um indicador e a página explica o escopo, sem
-exibir dados nem simular integrações.
+A LuzIA é a plataforma da Azul Soluções Empresariais para **microempresas clientes**: cada empresa
+recebe agentes de IA treinadas com a sua própria base de conhecimento, além de CRM, suporte e
+WhatsApp. "Implementado" significa banco, regras no servidor, permissões, telas e testes.
 
-| Módulo | Status | Fase |
-|---|---|---|
-| Visão geral (dashboard) | Implementado (indicadores do CRM) | 2–3 |
-| CRM — Leads | Implementado | 3 |
-| CRM — Clientes (PF/PJ, contatos, endereços) | Implementado | 3 |
-| CRM — Pipeline (Kanban) e Oportunidades | Implementado | 3 |
-| CRM — Atividades e anotações | Implementado | 3 |
-| Equipe — Usuários | Implementado | 1 |
-| Equipe — Funções e permissões (RBAC) | Implementado | 1 |
-| Configurações — Preferências, Empresa, CRM, Auditoria | Implementado | 1–3 |
-| Agentes IA — Catálogo e versões (espelho do cofre cerebro-obsidian) | Implementado | 4 |
-| Agentes IA — Integrações (contratos e status real) | Implementado; só o cofre conectado | 4 |
-| Agentes IA — Vínculo de agentes com clientes | Planejado | 4 |
-| Projetos / Implantações | Planejado | 4 |
-| Suporte (chamados, SLA) | Planejado | 4 |
-| Comercial — Propostas (PDF) | Planejado | 5 |
-| Comercial — Contratos | Planejado | 5 |
-| Financeiro (receitas, cobranças) | Planejado | 5 |
-| Relatórios | Planejado | 6 |
+## Multiempresa
 
-A lista de itens planejados e seu escopo previsto fica em `src/navigation/modules.ts`
-(`status: "planned"`). Só esses caminhos respondem com a página de módulo planejado; qualquer
-outro caminho desconhecido retorna "Página não encontrada".
+- Toda informação de empresa (CRM, base de conhecimento, agentes contratadas, conversas da IA,
+  créditos, chamados e WhatsApp) tem `organizationId`. Os serviços acessam o banco por
+  `scopedDb(ator)` (`src/core/database/tenant.ts`), que acrescenta a empresa do usuário a toda
+  leitura, alteração, exclusão e criação — e substitui qualquer empresa vinda de fora.
+- A **empresa Azul** (`kind = PLATFORM`, slug `azul`) é a equipe interna. Os dados anteriores ao
+  multiempresa pertencem a ela.
+- Usuários de empresas clientes **nunca** recebem permissões internas, mesmo que uma função
+  personalizada as conceda (`CUSTOMER_PERMISSION_KEYS`). Empresa suspensa não entra e tem as
+  sessões encerradas.
+
+## Barra lateral
+
+| Cliente vê | Conteúdo |
+|---|---|
+| Início | Resumo da empresa (agentes, créditos, chamados, WhatsApp, base) e indicadores do CRM |
+| CRM | Leads, clientes, pipeline, oportunidades e atividades — só da empresa |
+| Agentes | Agentes contratadas: configuração atual, versões, ativar/pausar |
+| Suporte | Chamados com prazos de SLA; abrir, responder, encerrar e reabrir |
+| IA | Chat das agentes, base de conhecimento e créditos |
+| WhatsApp | Status real do canal, pedido de conexão e agentes habilitadas |
+
+A equipe Azul vê também **Administração**: empresas clientes, créditos e pacotes, catálogo de
+agentes do cofre (`/admin/agentes`), integrações, usuários e funções internas e configurações.
+Os módulos planejados antigos (projetos, propostas, contratos, financeiro, relatórios) saíram do
+menu.
+
+## Primeiro acesso (`/boas-vindas`)
+
+1. A equipe cadastra a empresa e o gestor em Administração > Empresas clientes. A senha provisória
+   aparece **uma vez** na tela (o envio por e-mail ainda não está configurado).
+2. No primeiro login, o usuário troca a senha provisória (obrigatório, para qualquer usuário com
+   `mustChangePassword`).
+3. O gestor da empresa responde o quiz de 6 passos (empresa, oferta, atendimento, voz, objetivos,
+   limites e consentimento). Cada passo é salvo no servidor.
+4. Ao concluir — **uma única vez por empresa** — as respostas viram entradas da base de
+   conhecimento e o ponto de partida das agentes contratadas (tom, tratamento, horário, FAQ…).
+   Colaboradores esperam o gestor concluir.
+
+## Aba IA
+
+- **Chat** (`/ia`): o cliente escolhe a agente contratada e aplica edições estruturadas (tom,
+  tratamento, emojis, saudação, horários, quem assume, assinatura, perguntas frequentes,
+  restrições) — **básicas**, grátis até a cota mensal — ou instruções personalizadas —
+  **avançadas**, sempre com créditos. Cada edição gera uma nova versão da agente, com histórico.
+- **Sem provedor de IA conectado**, o chat não gera respostas: ele indica a edição certa por
+  palavras-chave e diz isso claramente. O ponto de integração é `getAiProvider()` em
+  `src/features/ai/provider.ts`; o contexto que será enviado (empresa, agente, base de
+  conhecimento) já é montado por `buildAgentContext`.
+- **Base de conhecimento** (`/ia/conhecimento`): entradas do quiz (editáveis/desativáveis) e manuais.
+- **Créditos** (`/ia/creditos`): saldo, cota grátis, extrato e pedido de pacotes. Sem pagamento
+  on-line, o pedido fica "aguardando pagamento" até a equipe confirmar em Administração > Créditos.
+- Regra padrão (ajustável em Administração > Créditos): 10 edições básicas grátis por mês, depois
+  1 crédito cada; avançada, 5 créditos. Cada empresa pode ter cota própria. **Valores provisórios.**
+
+## Suporte e WhatsApp
+
+- Chamados por empresa, com prazos de 1ª resposta e resolução por prioridade
+  (`src/features/support/sla.ts`, horas corridas — **provisórios até o contrato definir**). A equipe
+  atribui responsável, muda status/prioridade e escreve **notas internas**, que nunca saem do
+  servidor para o cliente.
+- WhatsApp: o cliente registra o número e pede a conexão, o que abre um chamado. Sem adaptador do
+  provedor, o canal **nunca** aparece como conectado.
 
 ## Visão geral (dashboard)
 
@@ -91,17 +131,17 @@ O catálogo de permissões está em `src/core/permissions/catalog.ts`. Toda veri
 no servidor (páginas, Server Actions e rotas de API); a interface apenas oculta o que o
 usuário não pode usar.
 
-## Agentes IA (Fase 4)
+## Catálogo de agentes (equipe Azul)
 
-- **Catálogo** (`/agentes`): as agentes do Grupo Azul lidas do cofre `cerebro-obsidian` (pasta
+- **Catálogo** (`/admin/agentes`): as agentes do Grupo Azul lidas do cofre `cerebro-obsidian` (pasta
   `agentes/`). Fontes: `mapa-oficial-dos-agentes.md` (quem é quem, situação, "quem passa para
   quem"), `README.md` (empresa, ficha, número de regras) e o cabeçalho de cada ficha.
-- **Ficha** (`/agentes/<slug>`): dados do cofre, assuntos encaminhados, origem (caminho e commit) e
+- **Ficha** (`/admin/agentes/<slug>`): dados do cofre, assuntos encaminhados, origem (caminho e commit) e
   histórico de versões com a diferença de cada campo.
 - **Sincronização:** botão "Sincronizar com o cofre" (permissão `agents:sync`) ou
   `npm run agents:import`. Só lê o cofre; é idempotente; agente que sai do cofre fica marcada como
   "fora do cofre", nunca é apagada.
-- **Integrações** (`/agentes/integracoes`): contratos `AgentRegistrySource`, `AgentRuntimeSource` e
+- **Integrações** (`/admin/agentes/integracoes`): contratos `AgentRegistrySource`, `AgentRuntimeSource` e
   `AgentRulesSource`, com status calculado no servidor. Hoje só o cofre está conectado; o Métricas
   aparece como "não conectado".
 - **O que a LuzIA não faz:** não executa agentes, não altera regras, não fala com WhatsApp, Claude
@@ -109,14 +149,7 @@ usuário não pode usar.
 - **Permissões:** `agents:read` (Gestor comercial, Operacional, Suporte, Técnico, administradores) e
   `agents:sync` (Técnico e administradores).
 
-## Módulos planejados
+## Fora do escopo atual
 
-Os módulos abaixo **não estão implementados**. Nada nas telas atuais simula seu funcionamento.
-
-- **Agentes IA — vínculo com clientes (Fase 4):** ligar agentes a clientes do CRM. O catálogo,
-  as versões e as integrações já existem (ver "Agentes IA" abaixo e [integrations.md](integrations.md)).
-- **Projetos / Implantações (Fase 4):** acompanhamento da implantação dos agentes nos clientes.
-- **Suporte (Fase 4):** chamados com SLA.
-- **Propostas e Contratos (Fase 5):** geração de proposta em PDF e gestão de contratos.
-- **Financeiro (Fase 5):** receitas, cobranças e despesas.
-- **Relatórios (Fase 6):** relatórios gerenciais.
+Projetos/implantações, propostas e contratos, financeiro e relatórios não fazem parte da
+plataforma neste momento e não aparecem no menu.

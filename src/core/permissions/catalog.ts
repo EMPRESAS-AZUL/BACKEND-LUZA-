@@ -13,6 +13,10 @@ export const MODULES = {
   crm: "CRM / Comercial",
   team: "Equipe e usuários",
   agents: "Agentes IA",
+  ai: "IA, base de conhecimento e créditos",
+  support: "Suporte",
+  whatsapp: "WhatsApp",
+  platform: "Administração da plataforma",
   settings: "Configurações",
   audit: "Auditoria",
 } as const;
@@ -78,11 +82,47 @@ export const PERMISSIONS = {
   "roles:read": { module: "team", description: "Visualizar funções e permissões" },
   "roles:manage": { module: "team", description: "Criar funções e alterar permissões" },
 
-  // Agentes IA (catálogo espelhado do cofre; a LuzIA não executa agentes)
-  "agents:read": { module: "agents", description: "Visualizar o catálogo de agentes de IA, versões e integrações" },
+  // Agentes IA — catálogo interno (espelho do cofre; a LuzIA não executa agentes)
+  "agents:read": { module: "agents", description: "Visualizar o catálogo interno de agentes (cofre), versões e integrações" },
   "agents:sync": {
     module: "agents",
     description: "Sincronizar o catálogo de agentes com o cofre de conhecimento (somente leitura do cofre)",
+  },
+
+  // Agentes contratadas pela empresa
+  "org_agents:read": { module: "agents", description: "Visualizar as agentes contratadas pela empresa" },
+  "org_agents:configure": {
+    module: "agents",
+    description: "Configurar as agentes contratadas (edições pelo chat da IA, ativar, pausar e canal WhatsApp)",
+  },
+
+  // IA, base de conhecimento e créditos
+  "ai_chat:use": { module: "ai", description: "Usar o chat da aba IA" },
+  "knowledge:manage": { module: "ai", description: "Consultar e editar a base de conhecimento da empresa" },
+  "credits:read": { module: "ai", description: "Consultar saldo e extrato de créditos" },
+  "credits:purchase": { module: "ai", description: "Pedir a compra de pacotes de créditos" },
+  "onboarding:complete": { module: "ai", description: "Responder o quiz do primeiro acesso da empresa" },
+
+  // Suporte
+  "support:read": { module: "support", description: "Visualizar os chamados da própria empresa" },
+  "support:create": { module: "support", description: "Abrir e responder chamados da própria empresa" },
+  "support:manage": {
+    module: "support",
+    description: "Atender chamados de todas as empresas (equipe Azul): responder, atribuir, mudar status e notas internas",
+  },
+
+  // WhatsApp
+  "whatsapp:read": { module: "whatsapp", description: "Visualizar o canal de WhatsApp da empresa" },
+  "whatsapp:manage": { module: "whatsapp", description: "Pedir a conexão do WhatsApp e escolher as agentes do canal" },
+
+  // Administração da plataforma (somente equipe Azul)
+  "platform_orgs:manage": {
+    module: "platform",
+    description: "Cadastrar empresas clientes, seus usuários e contratar agentes para elas",
+  },
+  "platform_credits:manage": {
+    module: "platform",
+    description: "Lançar créditos, confirmar pedidos de compra e definir pacotes e regras de cobrança",
   },
 
   // Configurações
@@ -101,6 +141,46 @@ export function isPermissionKey(value: string): value is PermissionKey {
   return Object.prototype.hasOwnProperty.call(PERMISSIONS, value);
 }
 
+/**
+ * Permissões que um usuário de empresa CLIENTE pode ter. Qualquer outra é descartada
+ * na sessão, mesmo que uma função personalizada a conceda (defesa contra escalonamento).
+ */
+export const CUSTOMER_PERMISSION_KEYS: readonly PermissionKey[] = [
+  "dashboard:read",
+  "leads:read",
+  "leads:create",
+  "leads:update",
+  "leads:delete",
+  "leads:convert",
+  "leads:assign",
+  "leads:view_all",
+  "clients:read",
+  "clients:create",
+  "clients:update",
+  "clients:delete",
+  "deals:read",
+  "deals:create",
+  "deals:update",
+  "deals:delete",
+  "deals:view_all",
+  "activities:read",
+  "activities:create",
+  "activities:update",
+  "activities:delete",
+  "activities:view_all",
+  "org_agents:read",
+  "org_agents:configure",
+  "ai_chat:use",
+  "knowledge:manage",
+  "credits:read",
+  "credits:purchase",
+  "onboarding:complete",
+  "support:read",
+  "support:create",
+  "whatsapp:read",
+  "whatsapp:manage",
+];
+
 export function splitPermissionKey(key: PermissionKey): { resource: string; action: string } {
   const [resource = "", action = ""] = key.split(":");
   return { resource, action };
@@ -115,6 +195,8 @@ export const SUPERADMIN_ROLE_KEY = "superadmin";
 type RoleDefinition = {
   name: string;
   description: string;
+  /** "customer" = função dos usuários das empresas clientes. */
+  audience?: "internal" | "customer";
   /** "*" = todas as permissões do catálogo. */
   permissions: readonly PermissionKey[] | "*";
 };
@@ -137,7 +219,9 @@ const CRM_OPERATOR: readonly PermissionKey[] = [
   "users:read",
 ];
 
-const READ_ONLY_CLIENTS: readonly PermissionKey[] = ["dashboard:read", "clients:read", "users:read"];
+const PLATFORM_BASE: readonly PermissionKey[] = ["dashboard:read", "clients:read", "users:read"];
+
+const READ_ONLY_CLIENTS = PLATFORM_BASE;
 
 export const DEFAULT_ROLES: Record<string, RoleDefinition> = {
   [SUPERADMIN_ROLE_KEY]: {
@@ -174,8 +258,8 @@ export const DEFAULT_ROLES: Record<string, RoleDefinition> = {
   },
   finance: {
     name: "Financeiro",
-    description: "Responsável por cobranças, receitas e despesas.",
-    permissions: READ_ONLY_CLIENTS,
+    description: "Responsável por cobranças, receitas, despesas e créditos dos clientes.",
+    permissions: [...READ_ONLY_CLIENTS, "platform_credits:manage"],
   },
   operations: {
     name: "Operacional",
@@ -184,15 +268,47 @@ export const DEFAULT_ROLES: Record<string, RoleDefinition> = {
   },
   support: {
     name: "Suporte",
-    description: "Atende chamados e o pós-venda.",
-    permissions: [...READ_ONLY_CLIENTS, "agents:read"],
+    description: "Atende chamados e o pós-venda de todas as empresas clientes.",
+    permissions: [...READ_ONLY_CLIENTS, "agents:read", "support:read", "support:create", "support:manage"],
   },
   technical: {
     name: "Técnico",
     description: "Configura e integra agentes de IA nos clientes.",
-    permissions: [...READ_ONLY_CLIENTS, "agents:read", "agents:sync"],
+    permissions: [
+      ...READ_ONLY_CLIENTS,
+      "agents:read",
+      "agents:sync",
+      "platform_orgs:manage",
+      "support:read",
+      "support:create",
+      "support:manage",
+    ],
+  },
+  customer_owner: {
+    name: "Gestor da empresa (cliente)",
+    description: "Responsável pela empresa cliente: responde o quiz, configura as agentes, compra créditos e abre chamados.",
+    audience: "customer",
+    permissions: CUSTOMER_PERMISSION_KEYS,
+  },
+  customer_member: {
+    name: "Colaborador (cliente)",
+    description: "Usa o CRM da empresa cliente, consulta as agentes e abre chamados.",
+    audience: "customer",
+    permissions: [
+      ...CRM_OPERATOR.filter((key) => key !== "users:read"),
+      "org_agents:read",
+      "credits:read",
+      "support:read",
+      "support:create",
+      "whatsapp:read",
+    ],
   },
 };
+
+/** Admin e superadmin têm "*", mas nunca precisam das permissões de cliente para administrar. */
+export function isCustomerRole(roleKey: string): boolean {
+  return DEFAULT_ROLES[roleKey]?.audience === "customer";
+}
 
 export function resolveRolePermissions(role: RoleDefinition): PermissionKey[] {
   return role.permissions === "*" ? [...ALL_PERMISSION_KEYS] : [...new Set(role.permissions)];

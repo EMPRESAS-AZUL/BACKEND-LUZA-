@@ -1,16 +1,4 @@
-import {
-  BarChart3,
-  Bot,
-  FileSignature,
-  FolderKanban,
-  Handshake,
-  LayoutDashboard,
-  LifeBuoy,
-  Settings,
-  UsersRound,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { Bot, Handshake, LayoutDashboard, LifeBuoy, MessageCircle, ShieldCheck, Sparkles, type LucideIcon } from "lucide-react";
 import type { AccessSubject } from "@/core/permissions/access";
 import { can } from "@/core/permissions/access";
 import type { PermissionKey } from "@/core/permissions/catalog";
@@ -52,6 +40,11 @@ export type NavModule = {
   groups: NavGroup[];
 };
 
+/**
+ * Barra lateral: os clientes veem somente Início, CRM, Agentes, Suporte, IA e WhatsApp.
+ * "Administração" reúne as áreas internas da equipe Azul e só aparece para quem tem
+ * permissões internas (usuários de empresas clientes nunca as recebem).
+ */
 export const NAV_MODULES: NavModule[] = [
   {
     id: "inicio",
@@ -91,7 +84,7 @@ export const NAV_MODULES: NavModule[] = [
   },
   {
     id: "agentes",
-    label: "Agentes IA",
+    label: "Agentes",
     icon: Bot,
     match: ["/agentes"],
     groups: [
@@ -99,40 +92,10 @@ export const NAV_MODULES: NavModule[] = [
         items: [
           {
             href: "/agentes",
-            label: "Catálogo de agentes",
-            permission: "agents:read",
+            label: "Minhas agentes",
+            permission: "org_agents:read",
             status: "available",
-            keywords: ["ia", "agentes", "versões", "cofre", "jaqueline", "luzia", "celeste", "tati", "karen", "thamires", "carla"],
-          },
-          {
-            href: "/agentes/integracoes",
-            label: "Integrações",
-            permission: "agents:read",
-            status: "available",
-            keywords: ["api", "conexões", "métricas", "cofre", "cerebro"],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "projetos",
-    label: "Projetos",
-    icon: FolderKanban,
-    match: ["/projetos"],
-    groups: [
-      {
-        items: [
-          {
-            href: "/projetos",
-            label: "Implantações",
-            status: "planned",
-            phase: 4,
-            keywords: ["projetos", "implantação", "onboarding"],
-            scope: [
-              "Projetos de implantação por cliente, em Kanban e em lista.",
-              "Etapas, responsáveis, prazos e histórico de cada implantação.",
-            ],
+            keywords: ["ia", "agentes", "contratadas", "versões"],
           },
         ],
       },
@@ -146,115 +109,64 @@ export const NAV_MODULES: NavModule[] = [
     groups: [
       {
         items: [
-          {
-            href: "/suporte",
-            label: "Chamados",
-            status: "planned",
-            phase: 4,
-            keywords: ["tickets", "sla", "atendimento"],
-            scope: ["Chamados de suporte por cliente com prioridade, responsável e controle de SLA."],
-          },
+          { href: "/suporte", label: "Chamados", permission: "support:read", status: "available", keywords: ["tickets", "sla", "atendimento", "ajuda"] },
+          { href: "/suporte/novo", label: "Abrir chamado", permission: "support:create", status: "available", keywords: ["novo chamado", "ajuda"] },
         ],
       },
     ],
   },
   {
-    id: "comercial",
-    label: "Comercial",
-    icon: FileSignature,
-    match: ["/comercial"],
+    id: "ia",
+    label: "IA",
+    icon: Sparkles,
+    match: ["/ia"],
     groups: [
       {
         items: [
-          {
-            href: "/comercial/propostas",
-            label: "Propostas",
-            status: "planned",
-            phase: 5,
-            keywords: ["orçamento", "pdf"],
-            scope: ["Propostas comerciais vinculadas a oportunidades, com versões e geração de PDF."],
-          },
-          {
-            href: "/comercial/contratos",
-            label: "Contratos",
-            status: "planned",
-            phase: 5,
-            keywords: ["contrato", "vigência", "renovação"],
-            scope: ["Contratos por cliente com vigência, valores, anexos e renovação."],
-          },
+          { href: "/ia", label: "Chat das agentes", permission: "ai_chat:use", status: "available", keywords: ["chat", "editar agente", "configurar"] },
+          { href: "/ia/conhecimento", label: "Base de conhecimento", permission: "knowledge:manage", status: "available", keywords: ["llm", "conhecimento", "faq", "empresa"] },
+          { href: "/ia/creditos", label: "Créditos", permission: "credits:read", status: "available", keywords: ["saldo", "comprar", "pacotes", "extrato"] },
         ],
       },
     ],
   },
   {
-    id: "financeiro",
-    label: "Financeiro",
-    icon: Wallet,
-    match: ["/financeiro"],
+    id: "whatsapp",
+    label: "WhatsApp",
+    icon: MessageCircle,
+    match: ["/whatsapp"],
     groups: [
       {
         items: [
-          {
-            href: "/financeiro",
-            label: "Receitas e cobranças",
-            status: "planned",
-            phase: 5,
-            keywords: ["receita", "faturamento", "cobrança", "mrr"],
-            scope: [
-              "Receitas recorrentes e avulsas originadas de contratos.",
-              "Nenhum gateway de pagamento será conectado sem credenciais e autorização.",
-            ],
-          },
+          { href: "/whatsapp", label: "Canal", permission: "whatsapp:read", status: "available", keywords: ["whatsapp", "número", "conexão"] },
         ],
       },
     ],
   },
   {
-    id: "relatorios",
-    label: "Relatórios",
-    icon: BarChart3,
-    match: ["/relatorios"],
+    id: "admin",
+    label: "Administração",
+    icon: ShieldCheck,
+    match: ["/admin", "/equipe", "/configuracoes"],
     groups: [
       {
+        label: "Plataforma",
         items: [
-          {
-            href: "/relatorios",
-            label: "Relatórios",
-            status: "planned",
-            phase: 6,
-            keywords: ["métricas", "conversão", "exportar"],
-            scope: ["Relatórios comerciais, operacionais e financeiros derivados dos dados registrados, com exportação."],
-          },
+          { href: "/admin/clientes", label: "Empresas clientes", permission: "platform_orgs:manage", status: "available", keywords: ["clientes", "microempresas", "cadastro", "contratar"] },
+          { href: "/admin/creditos", label: "Créditos e pacotes", permission: "platform_credits:manage", status: "available", keywords: ["pedidos", "pagamento", "pacotes", "cobrança"] },
+          { href: "/admin/agentes", label: "Catálogo de agentes", permission: "agents:read", status: "available", keywords: ["cofre", "cerebro", "jaqueline", "luzia", "celeste", "tati", "karen", "thamires", "carla"] },
+          { href: "/admin/agentes/integracoes", label: "Integrações", permission: "agents:read", status: "available", keywords: ["api", "conexões", "métricas"] },
         ],
       },
-    ],
-  },
-  {
-    id: "equipe",
-    label: "Equipe",
-    icon: UsersRound,
-    match: ["/equipe"],
-    groups: [
       {
+        label: "Equipe Azul",
         items: [
           { href: "/equipe/usuarios", label: "Usuários", permission: "users:read", status: "available", keywords: ["pessoas", "acessos", "colaboradores"] },
           { href: "/equipe/funcoes", label: "Funções e permissões", permission: "roles:read", status: "available", keywords: ["rbac", "perfis", "papéis"] },
         ],
       },
-    ],
-  },
-  {
-    id: "configuracoes",
-    label: "Configurações",
-    icon: Settings,
-    match: ["/configuracoes"],
-    groups: [
       {
-        label: "Pessoal",
-        items: [{ href: "/configuracoes/preferencias", label: "Preferências", status: "available", keywords: ["tema", "densidade", "senha", "sessões"] }],
-      },
-      {
-        label: "Organização",
+        label: "Configurações",
         items: [
           { href: "/configuracoes/empresa", label: "Empresa", permission: "settings:read", status: "available", keywords: ["dados", "cnpj"] },
           { href: "/configuracoes/crm", label: "CRM", permission: "crm_settings:manage", status: "available", keywords: ["origens", "segmentos", "etapas", "funil"] },

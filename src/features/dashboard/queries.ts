@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { can, ownershipScope } from "@/core/permissions/access";
 import type { AuthUser } from "@/core/auth/types";
 import { ownedWhere } from "@/features/crm/shared/scope";
@@ -10,6 +10,7 @@ import { ownedWhere } from "@/features/crm/shared/scope";
  * Seções sem permissão retornam `null` (a interface as omite).
  */
 export async function getDashboardData(user: AuthUser, now = new Date()) {
+  const db = scopedDb(user);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const endOfToday = new Date(now);

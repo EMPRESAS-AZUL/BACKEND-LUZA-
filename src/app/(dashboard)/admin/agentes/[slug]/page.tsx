@@ -31,7 +31,7 @@ function changeLines(changes: unknown): { field: string; from: string; to: strin
   }));
 }
 
-export default async function AgentDetailPage({ params }: PageProps<"/agentes/[slug]">) {
+export default async function AgentDetailPage({ params }: PageProps<"/admin/agentes/[slug]">) {
   const auth = await authorizePage("agents:read");
   if (!auth.allowed) return <AccessDenied permission="agents:read" />;
   const { slug } = await params;
@@ -44,7 +44,7 @@ export default async function AgentDetailPage({ params }: PageProps<"/agentes/[s
       <PageHeader
         title={agent.name}
         description={agent.summary ?? agent.area}
-        breadcrumbs={[{ label: "Agentes IA" }, { label: "Catálogo de agentes", href: "/agentes" }, { label: agent.name }]}
+        breadcrumbs={[{ label: "Administração" }, { label: "Catálogo de agentes", href: "/admin/agentes" }, { label: agent.name }]}
         meta={
           <div className="flex flex-wrap gap-1.5">
             <Badge tone={AGENT_STATUS[agent.status].tone} dot>

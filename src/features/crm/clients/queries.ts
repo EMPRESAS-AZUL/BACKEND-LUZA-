@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Actor } from "@/core/auth/types";
-import { db } from "@/core/database/client";
+import { scopedDb, type TenantScope } from "@/core/database/tenant";
 import { ownershipScope } from "@/core/permissions/access";
 import { onlyDigits } from "@/lib/br-documents";
 import { PAGE_SIZE } from "@/lib/search-params";
@@ -30,7 +30,8 @@ function searchWhere(q: string | undefined): Prisma.ClientWhereInput {
   };
 }
 
-export async function listClients(filters: ClientFilters) {
+export async function listClients(scope: TenantScope, filters: ClientFilters) {
+  const db = scopedDb(scope);
   const where: Prisma.ClientWhereInput = {
     AND: [
       { deletedAt: null },
@@ -66,6 +67,7 @@ export async function listClients(filters: ClientFilters) {
 }
 
 export async function getClientDetail(actor: Actor, id: string) {
+  const db = scopedDb(actor);
   const client = await db.client.findFirst({
     where: { id, deletedAt: null },
     include: {
@@ -93,8 +95,8 @@ export async function getClientDetail(actor: Actor, id: string) {
 }
 
 /** Clientes ativos para seleção em formulários (conversão de lead, nova oportunidade). */
-export async function listClientOptions() {
-  return db.client.findMany({
+export async function listClientOptions(scope: TenantScope) {
+  return scopedDb(scope).client.findMany({
     where: { deletedAt: null },
     orderBy: { name: "asc" },
     take: 1000,

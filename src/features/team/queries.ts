@@ -1,12 +1,16 @@
 import "server-only";
 import { db } from "@/core/database/client";
+import type { TenantScope } from "@/core/database/tenant";
+import { isCustomerRole } from "@/core/permissions/catalog";
 import { PAGE_SIZE } from "@/lib/search-params";
 import type { UserStatus } from "@/generated/prisma/enums";
 
 export type UserListFilters = { q?: string; status?: UserStatus; roleId?: string; page: number };
 
-export async function listUsers(filters: UserListFilters) {
+/** Usuários da empresa do escopo (na tela Equipe: a equipe interna). */
+export async function listUsers(scope: TenantScope, filters: UserListFilters) {
   const where = {
+    organizationId: scope.organizationId,
     deletedAt: null,
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.roleId ? { roles: { some: { roleId: filters.roleId } } } : {}),
@@ -42,9 +46,9 @@ export async function listUsers(filters: UserListFilters) {
   return { items, total };
 }
 
-export async function getUserDetail(id: string) {
+export async function getUserDetail(scope: TenantScope, id: string) {
   return db.user.findFirst({
-    where: { id, deletedAt: null },
+    where: { id, organizationId: scope.organizationId, deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -74,8 +78,13 @@ export async function listActiveSessions(userId: string) {
   });
 }
 
-export async function listRoleOptions() {
-  return db.role.findMany({ orderBy: [{ isSystem: "desc" }, { name: "asc" }], select: { id: true, key: true, name: true, description: true } });
+/** Funções atribuíveis: internas (equipe Azul) ou de cliente. */
+export async function listRoleOptions(audience: "internal" | "customer" = "internal") {
+  const roles = await db.role.findMany({
+    orderBy: [{ isSystem: "desc" }, { name: "asc" }],
+    select: { id: true, key: true, name: true, description: true },
+  });
+  return roles.filter((role) => isCustomerRole(role.key) === (audience === "customer"));
 }
 
 export async function listDepartmentOptions() {
@@ -83,9 +92,9 @@ export async function listDepartmentOptions() {
 }
 
 /** Colaboradores ativos que podem ser responsáveis por registros (seletores de responsável). */
-export async function listAssignableUsers() {
+export async function listAssignableUsers(scope: TenantScope) {
   return db.user.findMany({
-    where: { status: "ACTIVE", deletedAt: null },
+    where: { organizationId: scope.organizationId, status: "ACTIVE", deletedAt: null },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });

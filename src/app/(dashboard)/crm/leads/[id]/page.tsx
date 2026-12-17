@@ -17,7 +17,7 @@ import { LeadForm } from "@/features/crm/leads/components/lead-form";
 import { getLeadDetail } from "@/features/crm/leads/queries";
 import { Timeline } from "@/features/crm/shared/components/timeline";
 import { DEAL_STATUS, LEAD_STATUS } from "@/features/crm/shared/labels";
-import { getDefaultPipeline, listOwnerOptions, listSegmentOptions, listSourceOptions } from "@/features/crm/shared/lookups";
+import { getDefaultPipelineOf, listOwnerOptions, listSegmentOptions, listSourceOptions } from "@/features/crm/shared/lookups";
 import { listEntityTimeline } from "@/features/crm/shared/timeline";
 import { formatDocument, formatPhone } from "@/lib/br-documents";
 import { formatCode, formatCurrency, formatDateTime } from "@/lib/format";
@@ -44,11 +44,11 @@ export default async function LeadDetailPage({ params }: PageProps<"/crm/leads/[
   const needsConversionData = permissions.canConvert && !converted && lead.status !== "DISCARDED";
 
   const [owners, sources, segments, clients, pipeline, timeline] = await Promise.all([
-    listOwnerOptions(),
-    canEdit ? listSourceOptions(lead.sourceId) : Promise.resolve([]),
-    canEdit ? listSegmentOptions(lead.segmentId) : Promise.resolve([]),
-    needsConversionData ? listClientOptions() : Promise.resolve([]),
-    needsConversionData ? getDefaultPipeline() : Promise.resolve(null),
+    listOwnerOptions(auth.user),
+    canEdit ? listSourceOptions(auth.user, lead.sourceId) : Promise.resolve([]),
+    canEdit ? listSegmentOptions(auth.user, lead.segmentId) : Promise.resolve([]),
+    needsConversionData ? listClientOptions(auth.user) : Promise.resolve([]),
+    needsConversionData ? getDefaultPipelineOf(auth.user) : Promise.resolve(null),
     listEntityTimeline(auth.user, { entityType: "lead", entityId: lead.id }),
   ]);
   const openStages = (pipeline?.stages ?? []).filter((stage) => stage.kind === "OPEN");

@@ -1,7 +1,8 @@
 import "server-only";
 import { diffChanges, recordAudit } from "@/core/audit/audit.service";
 import type { Actor } from "@/core/auth/types";
-import { db, type DbClient } from "@/core/database/client";
+import type { DbClient } from "@/core/database/client";
+import { scopedDb } from "@/core/database/tenant";
 import { errors } from "@/core/errors/app-error";
 import { assertCan, can, isWithinScope, ownershipScope } from "@/core/permissions/access";
 import { notify } from "@/features/notifications/service";
@@ -66,14 +67,15 @@ async function notifyOwner(tx: DbClient, actor: Actor, ownerId: string, activity
 }
 
 export async function createActivity(actor: Actor, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "activities:create");
   const data = activityCreateSchema.parse(input);
   const ownerId = resolveOwner(actor, data.ownerId);
   return db.$transaction(async (tx) => {
-    if (ownerId !== actor.id) await assertActiveUser(tx, ownerId);
+    if (ownerId !== actor.id) await assertActiveUser(tx, actor, ownerId);
     await assertLinks(tx, actor, data);
     const activity = await tx.activity.create({
-      data: { ...data, ownerId, createdById: actor.id },
+      data: { ...data, ownerId, createdById: actor.id, organizationId: actor.organizationId },
       select: { id: true, subject: true },
     });
     await recordAudit(tx, actor, {
@@ -89,12 +91,13 @@ export async function createActivity(actor: Actor, input: unknown): Promise<{ id
 }
 
 export async function updateActivity(actor: Actor, id: string, input: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "activities:update");
   const data = activityUpdateSchema.parse(input);
   await db.$transaction(async (tx) => {
     const current = await loadActivity(tx, actor, id);
     const ownerId = resolveOwner(actor, data.ownerId, current.ownerId);
-    if (ownerId !== current.ownerId) await assertActiveUser(tx, ownerId);
+    if (ownerId !== current.ownerId) await assertActiveUser(tx, actor, ownerId);
     const next = { ...data, ownerId };
     await tx.activity.update({ where: { id }, data: next });
     const changes = diffChanges(current, next, ACTIVITY_FIELDS);
@@ -113,6 +116,7 @@ export async function updateActivity(actor: Actor, id: string, input: unknown): 
 }
 
 export async function setActivityStatus(actor: Actor, id: string, status: unknown): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "activities:update");
   const next = activityStatusSchema.parse(status);
   await db.$transaction(async (tx) => {
@@ -134,6 +138,7 @@ export async function setActivityStatus(actor: Actor, id: string, status: unknow
 }
 
 export async function deleteActivity(actor: Actor, id: string): Promise<void> {
+  const db = scopedDb(actor);
   assertCan(actor, "activities:delete");
   await db.$transaction(async (tx) => {
     const current = await loadActivity(tx, actor, id);
@@ -153,11 +158,12 @@ export async function deleteActivity(actor: Actor, id: string): Promise<void> {
 // -----------------------------------------------------------------------------
 
 export async function createNote(actor: Actor, input: unknown): Promise<{ id: string }> {
+  const db = scopedDb(actor);
   assertCan(actor, "activities:create");
   const data = noteSchema.parse(input);
   return db.$transaction(async (tx) => {
     await assertLinks(tx, actor, data);
-    const note = await tx.note.create({ data: { ...data, authorId: actor.id }, select: { id: true } });
+    const note = await tx.note.create({ data: { ...data, authorId: actor.id, organizationId: actor.organizationId }, select: { id: true } });
     await recordAudit(tx, actor, {
       action: "note.created",
       entityType: "note",
@@ -171,6 +177,7 @@ export async function createNote(actor: Actor, input: unknown): Promise<{ id: st
 
 /** O autor pode remover a própria anotação; demais usuários precisam de `activities:delete`. */
 export async function deleteNote(actor: Actor, id: string): Promise<void> {
+  const db = scopedDb(actor);
   await db.$transaction(async (tx) => {
     const note = await tx.note.findUnique({ where: { id } });
     if (!note) throw errors.notFound("Anotação");
