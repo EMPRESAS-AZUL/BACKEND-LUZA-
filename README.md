@@ -116,6 +116,7 @@ O navegador do Playwright precisa estar instalado (`npx playwright install chrom
 
 ## Documentação
 
+- [Relatório do projeto (histórico, decisões, design e configurações)](docs/relatorio-do-projeto.md)
 - [Arquitetura e decisões](docs/architecture.md)
 - [Banco de dados](docs/database.md)
 - [Segurança](docs/security.md)
