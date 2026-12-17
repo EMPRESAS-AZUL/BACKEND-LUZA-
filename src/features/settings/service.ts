@@ -174,7 +174,7 @@ async function assertPipelineIntegrity(client: DbClient, pipelineId: string): Pr
 
 async function findStage(client: DbClient, stageId: string) {
   const stage = await client.pipelineStage.findUnique({ where: { id: stageId } });
-  if (!stage) throw errors.notFound("Etapa");
+  if (!stage) throw errors.notFound("Etapa", true);
   return stage;
 }
 

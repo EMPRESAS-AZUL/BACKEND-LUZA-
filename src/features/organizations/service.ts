@@ -118,7 +118,7 @@ export async function updateCustomerOrganization(actor: Actor, organizationId: s
   const data = organizationSchema.parse(input);
   await db.$transaction(async (tx) => {
     const current = await tx.organization.findUnique({ where: { id: organizationId } });
-    if (!current || current.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente");
+    if (!current || current.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente", true);
     if (data.document && data.document !== current.document && (await tx.organization.count({ where: { document: data.document } }))) {
       throw errors.conflict("Já existe uma empresa com este documento.", { document: ["Documento já cadastrado."] });
     }
@@ -137,7 +137,7 @@ export async function setCustomerOrganizationStatus(actor: Actor, organizationId
   assertCan(actor, "platform_orgs:manage");
   await db.$transaction(async (tx) => {
     const current = await tx.organization.findUnique({ where: { id: organizationId }, select: { kind: true, status: true, name: true } });
-    if (!current || current.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente");
+    if (!current || current.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente", true);
     if (current.status === status) return;
     await tx.organization.update({ where: { id: organizationId }, data: { status } });
     if (status === "SUSPENDED") {
@@ -158,7 +158,7 @@ export async function addCustomerUser(actor: Actor, organizationId: string, inpu
   const data = customerUserSchema.parse(input);
   return db.$transaction(async (tx) => {
     const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { kind: true } });
-    if (!organization || organization.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente");
+    if (!organization || organization.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente", true);
     const user = await createCustomerUser(tx, actor, organizationId, data);
     await recordAudit(tx, actor, {
       action: "user.created",

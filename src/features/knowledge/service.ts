@@ -46,7 +46,7 @@ export async function saveKnowledgeEntry(actor: Actor, entryId: string | null, i
     let saved: { id: string };
     if (entryId) {
       const current = await tx.knowledgeEntry.findFirst({ where: { id: entryId }, select: { id: true } });
-      if (!current) throw errors.notFound("Entrada");
+      if (!current) throw errors.notFound("Entrada", true);
       saved = await tx.knowledgeEntry.update({ where: { id: entryId }, data, select: { id: true } });
     } else {
       if ((await tx.knowledgeEntry.count()) >= MAX_KNOWLEDGE_ENTRIES) {
@@ -72,7 +72,7 @@ export async function setKnowledgeEntryActive(actor: Actor, entryId: string, act
   assertCan(actor, "knowledge:manage");
   await scopedDb(actor).$transaction(async (tx) => {
     const entry = await tx.knowledgeEntry.findFirst({ where: { id: entryId }, select: { id: true, title: true } });
-    if (!entry) throw errors.notFound("Entrada");
+    if (!entry) throw errors.notFound("Entrada", true);
     await tx.knowledgeEntry.update({ where: { id: entryId }, data: { active } });
     await recordAudit(tx, actor, {
       action: "knowledge.status_changed",
@@ -89,7 +89,7 @@ export async function deleteKnowledgeEntry(actor: Actor, entryId: string): Promi
   assertCan(actor, "knowledge:manage");
   await scopedDb(actor).$transaction(async (tx) => {
     const entry = await tx.knowledgeEntry.findFirst({ where: { id: entryId }, select: { id: true, title: true, source: true } });
-    if (!entry) throw errors.notFound("Entrada");
+    if (!entry) throw errors.notFound("Entrada", true);
     if (entry.source !== "MANUAL") throw errors.businessRule("Entradas do quiz não são excluídas: edite ou desative.");
     await tx.knowledgeEntry.delete({ where: { id: entryId } });
     await recordAudit(tx, actor, {

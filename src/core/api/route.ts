@@ -72,13 +72,13 @@ export function queryOf(request: Request): RawSearchParams {
 }
 
 /** Id de rota: fora do formato UUID responde 404 (como as páginas fazem com `notFound()`). */
-export function routeId(value: string, entity = "Registro"): string {
-  if (!isUuid(value)) throw errors.notFound(entity);
+export function routeId(value: string, entity = "Registro", feminine = false): string {
+  if (!isUuid(value)) throw errors.notFound(entity, feminine);
   return value;
 }
 
 /** Resultado de consulta de detalhe: ausente (ou fora do escopo) vira 404. */
-export function found<T>(value: T | null | undefined, entity = "Registro"): T {
-  if (value === null || value === undefined) throw errors.notFound(entity);
+export function found<T>(value: T | null | undefined, entity = "Registro", feminine = false): T {
+  if (value === null || value === undefined) throw errors.notFound(entity, feminine);
   return value;
 }

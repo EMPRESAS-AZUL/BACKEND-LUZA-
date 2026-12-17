@@ -322,7 +322,7 @@ export async function updateRole(actor: Actor, roleId: string, input: unknown): 
       where: { id: roleId },
       include: { permissions: { include: { permission: { select: { key: true } } } } },
     });
-    if (!role) throw errors.notFound("Função");
+    if (!role) throw errors.notFound("Função", true);
     if (role.key === SUPERADMIN_ROLE_KEY) {
       throw errors.businessRule("A função de superadministrador possui acesso irrestrito e não pode ser alterada.");
     }
@@ -356,7 +356,7 @@ export async function deleteRole(actor: Actor, roleId: string): Promise<void> {
   assertCan(actor, "roles:manage");
   await db.$transaction(async (tx) => {
     const role = await tx.role.findUnique({ where: { id: roleId }, include: { _count: { select: { users: true } } } });
-    if (!role) throw errors.notFound("Função");
+    if (!role) throw errors.notFound("Função", true);
     if (role.isSystem) throw errors.businessRule("Funções padrão do sistema não podem ser excluídas.");
     if (role._count.users > 0) throw errors.businessRule("Remova a função dos usuários antes de excluí-la.");
     await tx.role.delete({ where: { id: roleId } });

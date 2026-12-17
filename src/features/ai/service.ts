@@ -18,7 +18,7 @@ const messageSchema = z.string().trim().min(1, "Escreva uma mensagem.").max(2000
 async function ensureConversation(actor: Actor, agentId: string) {
   const client = scopedDb(actor);
   const agent = await client.organizationAgent.findFirst({ where: { id: agentId }, select: { id: true } });
-  if (!agent) throw errors.notFound("Agente");
+  if (!agent) throw errors.notFound("Agente", true);
   return client.aiConversation.upsert({
     where: { agentId_userId: { agentId, userId: actor.id } },
     create: { organizationId: actor.organizationId, agentId, userId: actor.id },

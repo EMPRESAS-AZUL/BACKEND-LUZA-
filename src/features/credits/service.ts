@@ -130,7 +130,7 @@ export async function grantCredits(actor: Actor, organizationId: string, input: 
   const data = grantCreditsSchema.parse(input);
   return db.$transaction(async (tx) => {
     const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { id: true, kind: true } });
-    if (!organization || organization.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente");
+    if (!organization || organization.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente", true);
     await lockOrganization(tx, organizationId);
     const balance = await postCreditTransaction(tx, {
       organizationId,

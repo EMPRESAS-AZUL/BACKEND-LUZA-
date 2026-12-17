@@ -44,7 +44,7 @@ export async function contractAgent(actor: Actor, organizationId: string, input:
       where: { id: organizationId },
       select: { id: true, kind: true, onboardingCompletedAt: true, profile: { select: { answers: true } } },
     });
-    if (!organization || organization.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente");
+    if (!organization || organization.kind !== "CUSTOMER") throw errors.notFound("Empresa cliente", true);
     const base = await tx.agent.findFirst({ where: { id: data.baseAgentId, removedFromSourceAt: null } });
     if (!base) throw errors.validation({ baseAgentId: ["Agente indisponível no catálogo."] });
     if (await tx.organizationAgent.count({ where: { organizationId, baseAgentId: base.id } })) {
@@ -97,7 +97,7 @@ export async function setOrganizationAgentStatus(actor: Actor, agentId: string, 
   const status = statusSchema.parse(input);
   await scopedDb(actor).$transaction(async (tx) => {
     const agent = await tx.organizationAgent.findFirst({ where: { id: agentId }, select: { id: true, status: true, displayName: true } });
-    if (!agent) throw errors.notFound("Agente");
+    if (!agent) throw errors.notFound("Agente", true);
     if (agent.status === status) return;
     await tx.organizationAgent.update({ where: { id: agentId }, data: { status } });
     await recordAudit(tx, actor, {
@@ -115,7 +115,7 @@ export async function setOrganizationAgentWhatsapp(actor: Actor, agentId: string
   assertCan(actor, "whatsapp:manage");
   await scopedDb(actor).$transaction(async (tx) => {
     const agent = await tx.organizationAgent.findFirst({ where: { id: agentId }, select: { id: true, displayName: true } });
-    if (!agent) throw errors.notFound("Agente");
+    if (!agent) throw errors.notFound("Agente", true);
     await tx.organizationAgent.update({ where: { id: agentId }, data: { whatsappEnabled: enabled } });
     await recordAudit(tx, actor, {
       action: "org_agent.whatsapp_changed",
@@ -157,7 +157,7 @@ export async function editOrganizationAgent(
       where: { id: agentId },
       select: { id: true, displayName: true, version: true, config: true },
     });
-    if (!agent) throw errors.notFound("Agente");
+    if (!agent) throw errors.notFound("Agente", true);
     if (options.expectedVersion !== undefined && options.expectedVersion !== agent.version) {
       throw errors.conflict("A agente foi alterada por outra pessoa. Recarregue a página e tente de novo.");
     }

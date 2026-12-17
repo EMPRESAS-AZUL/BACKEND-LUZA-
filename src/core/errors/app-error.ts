@@ -41,7 +41,8 @@ export const errors = {
   unauthenticated: () => new AppError("UNAUTHENTICATED", "Sua sessão expirou. Entre novamente."),
   forbidden: (message = "Você não tem permissão para realizar esta operação.") =>
     new AppError("FORBIDDEN", message),
-  notFound: (entity = "Registro") => new AppError("NOT_FOUND", `${entity} não encontrado.`),
+  /** `feminine` concorda o particípio com a entidade (ex.: "Função não encontrada."). */
+  notFound: (entity = "Registro", feminine = false) => new AppError("NOT_FOUND", `${entity} não ${feminine ? "encontrada" : "encontrado"}.`),
   validation: (fieldErrors: FieldErrors, message = "Verifique os campos destacados.") =>
     new AppError("VALIDATION", message, fieldErrors),
   conflict: (message: string, fieldErrors?: FieldErrors) => new AppError("CONFLICT", message, fieldErrors),

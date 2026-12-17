@@ -44,7 +44,7 @@ const linkMetadata = (activity: { leadId: string | null; clientId: string | null
 
 async function loadActivity(tx: DbClient, actor: Actor, id: string) {
   const activity = await tx.activity.findUnique({ where: { id } });
-  if (!activity || !isWithinScope(ownershipScope(actor, "activities"), activity)) throw errors.notFound("Atividade");
+  if (!activity || !isWithinScope(ownershipScope(actor, "activities"), activity)) throw errors.notFound("Atividade", true);
   return activity;
 }
 
@@ -180,7 +180,7 @@ export async function deleteNote(actor: Actor, id: string): Promise<void> {
   const db = scopedDb(actor);
   await db.$transaction(async (tx) => {
     const note = await tx.note.findUnique({ where: { id } });
-    if (!note) throw errors.notFound("Anotação");
+    if (!note) throw errors.notFound("Anotação", true);
     if (note.authorId !== actor.id) assertCan(actor, "activities:delete");
     await assertLinks(tx, actor, note);
     await tx.note.delete({ where: { id } });
