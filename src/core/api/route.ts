@@ -11,7 +11,7 @@ import { isUuid, type RawSearchParams } from "@/lib/search-params";
 /**
  * API REST v1 — consumida pelo frontend separado (FRONTEND-LUZA), de servidor para servidor.
  *
- * Contrato de resposta igual ao das Server Actions (`ActionResult`):
+ * Contrato de resposta:
  * - sucesso: `{ ok: true, data }` com status 200 (ou o informado);
  * - erro: `{ ok: false, error: { code, message, fieldErrors? } }` com o status HTTP do código.
  * Datas são serializadas em ISO 8601 e valores decimais como número.

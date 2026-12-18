@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeNextPath } from "@/core/auth/current-user";
 import { formatCode, formatCurrency, formatDateOnly, toDateTimeInputValue } from "@/lib/format";
 import { buildHref, enumParam, isUuid, pageParam, stringParam, uuidParam } from "@/lib/search-params";
-
-describe("redirecionamento após login", () => {
-  it("aceita apenas caminhos internos", () => {
-    expect(sanitizeNextPath("/crm/leads?status=NEW")).toBe("/crm/leads?status=NEW");
-    expect(sanitizeNextPath("https://malicioso.example")).toBe("/");
-    expect(sanitizeNextPath("//malicioso.example")).toBe("/");
-    expect(sanitizeNextPath("/\\malicioso.example")).toBe("/");
-    expect(sanitizeNextPath("/login?next=/x")).toBe("/");
-    expect(sanitizeNextPath(null)).toBe("/");
-  });
-});
 
 describe("parâmetros de URL", () => {
   it("lê texto, página, enum e UUID com segurança", () => {

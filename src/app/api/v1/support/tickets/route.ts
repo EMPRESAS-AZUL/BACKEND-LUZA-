@@ -1,5 +1,5 @@
 import { apiHandler, queryOf, readJson, requireApiPermission, requireApiUser } from "@/core/api/route";
-import { TICKET_STATUS_VALUES } from "@/features/support/labels";
+import { TICKET_STATUS_VALUES } from "@/features/support/values";
 import { listTickets } from "@/features/support/queries";
 import { createTicket } from "@/features/support/service";
 import { enumParam, pageParam, stringParam } from "@/lib/search-params";

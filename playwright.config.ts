@@ -1,8 +1,8 @@
 import "dotenv/config";
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 
 /**
- * Testes ponta a ponta (fluxos principais) contra o build de produção (`next start`)
+ * Testes ponta a ponta da API (jornadas principais) contra o build de produção (`next start`)
  * apontado para o banco de TESTE. O banco é limpo e recebe o seed em `tests/e2e/global-setup.ts`.
  *
  * Execute `npm run build` antes (ou defina E2E_BUILD=1 para compilar automaticamente).
@@ -22,15 +22,11 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: BASE_URL,
-    locale: "pt-BR",
-    timezoneId: "America/Sao_Paulo",
     trace: "off",
-    screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `${process.env.E2E_BUILD === "1" ? "npm run build && " : ""}npx next start -p ${PORT}`,
-    url: `${BASE_URL}/login`,
+    url: `${BASE_URL}/api/health`,
     timeout: 300_000,
     reuseExistingServer: false,
     env: {

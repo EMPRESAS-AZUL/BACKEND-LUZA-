@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { applyTenantScope } from "@/core/database/tenant";
+import { can } from "@/core/permissions/access";
 import { CUSTOMER_PERMISSION_KEYS, DEFAULT_ROLES, resolveRolePermissions } from "@/core/permissions/catalog";
 import { DEFAULT_AI_EDIT_POLICY, monthStartBrt, quoteEdit } from "@/features/credits/policy";
 import { validateAllAnswers } from "@/features/onboarding/quiz";
 import { EMPTY_AGENT_CONFIG, applyAgentEdit, editTier, suggestEditFromText } from "@/features/org-agents/config";
 import { slaDeadlines, slaState } from "@/features/support/sla";
-import { visibleModules } from "@/navigation/modules";
 
 const ORG = "01940000-0000-7000-8000-0000000000aa";
 
@@ -38,11 +38,16 @@ describe("permissões de cliente", () => {
     expect(CUSTOMER_PERMISSION_KEYS).not.toContain("platform_orgs:manage");
   });
 
-  it("barra lateral do cliente: Início, CRM, Agentes, Suporte, IA e WhatsApp — sem Administração", () => {
+  it("gestor do cliente usa CRM, agentes, suporte, IA e WhatsApp, e nunca a administração", () => {
     const owner = { id: "u1", permissions: resolveRolePermissions(DEFAULT_ROLES.customer_owner!), isSuperAdmin: false };
-    expect(visibleModules(owner).map((item) => item.label)).toEqual(["Início", "CRM", "Agentes", "Suporte", "IA", "WhatsApp"]);
+    for (const permission of ["dashboard:read", "leads:read", "deals:read", "org_agents:read", "support:read", "ai_chat:use", "whatsapp:read"] as const) {
+      expect(can(owner, permission)).toBe(true);
+    }
+    for (const permission of ["platform_orgs:manage", "platform_credits:manage", "agents:read", "users:read", "audit:read"] as const) {
+      expect(can(owner, permission)).toBe(false);
+    }
     const admin = { id: "u2", permissions: resolveRolePermissions(DEFAULT_ROLES.admin!), isSuperAdmin: false };
-    expect(visibleModules(admin).map((item) => item.label)).toContain("Administração");
+    expect(can(admin, "platform_orgs:manage")).toBe(true);
   });
 });
 

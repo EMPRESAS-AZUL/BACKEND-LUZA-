@@ -1,6 +1,6 @@
 import { getEnv } from "@/config/env";
 import { apiHandler, queryOf, requireApiPermission } from "@/core/api/route";
-import { AGENT_COMPANY_VALUES, AGENT_STATUS_VALUES } from "@/features/agents/labels";
+import { AGENT_COMPANY_VALUES, AGENT_STATUS_VALUES } from "@/features/agents/values";
 import { listAgents, listRecentSyncs } from "@/features/agents/queries";
 import { enumParam, stringParam } from "@/lib/search-params";
 

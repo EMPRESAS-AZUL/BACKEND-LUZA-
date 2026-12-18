@@ -1,14 +1,17 @@
-# LUZIA
+# LuzaIA — API (backend)
 
-Plataforma empresarial da LuzIA: ERP + CRM com camada de integração preparada para agentes de
-IA. Ambiente atual: **desenvolvimento local (localhost)**. Não há deploy, domínio ou serviço
-externo configurado.
+API da plataforma LuzaIA: ERP + CRM com camada de integração para agentes de IA. Este
+repositório serve **só a API** (`/api/v1`); as telas ficam no repositório
+[FRONTEND-LUZA](https://github.com/EMPRESAS-AZUL/FRONTEND-LUZA), que chama esta API de servidor
+para servidor com `Authorization: Bearer`. Ambiente atual: **desenvolvimento local
+(localhost)**. Não há deploy, domínio ou serviço externo configurado.
 
 ## Status
 
 | Área | Situação |
 |---|---|
-| Fundação: autenticação, sessões, RBAC, auditoria, design system, navegação | Implementado |
+| Fundação: autenticação, sessões, RBAC, auditoria | Implementado |
+| Telas | No [FRONTEND-LUZA](https://github.com/EMPRESAS-AZUL/FRONTEND-LUZA) |
 | Equipe (usuários, funções e permissões) e Configurações | Implementado |
 | CRM: leads, clientes PF/PJ, contatos, endereços, pipeline Kanban, oportunidades, atividades, anotações | Implementado |
 | Dashboard com dados reais do CRM | Implementado |
@@ -16,14 +19,12 @@ externo configurado.
 | Vínculo agente–cliente, Projetos, Suporte, Propostas, Contratos, Financeiro, Relatórios | **Planejado — não implementado** |
 | Integrações externas (provedores de IA, e-mail, pagamentos) | **Nenhuma conectada** |
 
-Módulos planejados aparecem no menu com indicador e uma página que descreve o escopo, sem dados
-fictícios. Detalhes em [docs/modules.md](docs/modules.md) e [docs/integrations.md](docs/integrations.md).
+Detalhes em [docs/modules.md](docs/modules.md) e [docs/integrations.md](docs/integrations.md).
 
 ## Stack
 
-Next.js 16 (App Router) · React 19 · TypeScript estrito · Tailwind CSS 4 · componentes estilo
-shadcn/ui (Radix) · Lucide · React Hook Form + Zod · PostgreSQL 16 · Prisma 7 · Argon2id ·
-Vitest · Playwright.
+Next.js 16 (App Router, somente Route Handlers) · TypeScript estrito · Zod · PostgreSQL 16 ·
+Prisma 7 · Argon2id · Vitest · Playwright (testes da API).
 
 ## Requisitos
 
@@ -68,11 +69,14 @@ Vitest · Playwright.
    npm run setup
    ```
 
-5. Inicie a aplicação e acesse http://localhost:3000 com o superadministrador do seed:
+5. Inicie a API. O FRONTEND-LUZA espera a API em http://localhost:4000 (`BACKEND_API_URL`):
 
    ```bash
-   npm run dev
+   npm run dev -- -p 4000
    ```
+
+   Verifique em http://localhost:4000/api/health. Para usar as telas, suba o FRONTEND-LUZA e
+   entre com o superadministrador do seed.
 
 ## Variáveis de ambiente
 
@@ -80,7 +84,7 @@ Vitest · Playwright.
 |---|---|
 | `DATABASE_URL` | Banco principal. |
 | `TEST_DATABASE_URL` | Banco dos testes de integração/E2E. **É apagado pelos testes**; o nome precisa terminar em `_test`. |
-| `APP_URL` | URL da aplicação. Em `https://`, o cookie de sessão passa a ser `Secure` com prefixo `__Host-`. |
+| `APP_URL` | URL pública deste servidor (informativa; a sessão não usa cookie). |
 | `APP_ENCRYPTION_KEY` | 32 bytes em base64 para criptografar segredos de integrações no banco. |
 | `SESSION_MAX_AGE_HOURS` / `SESSION_IDLE_TIMEOUT_MINUTES` | Expiração absoluta e por inatividade da sessão. |
 | `TRUST_PROXY` | `true` somente atrás de proxy reverso confiável (habilita IP real e limite por IP). |
@@ -100,7 +104,7 @@ Nunca versione o `.env`. Nenhum segredo fica no código-fonte.
 | `npm test` | Testes unitários e de integração (Vitest). |
 | `npm run test:unit` | Apenas unitários (sem banco). |
 | `npm run test:integration` | Integração contra `TEST_DATABASE_URL`. |
-| `npm run test:e2e` | Jornada E2E (Playwright) contra o build de produção e o banco de teste. Rode `npm run build` antes ou use `E2E_BUILD=1`. |
+| `npm run test:e2e` | Jornada E2E da API (Playwright) contra o build de produção e o banco de teste. Rode `npm run build` antes ou use `E2E_BUILD=1`. |
 | `npm run db:up` / `db:down` | Sobe/derruba o PostgreSQL do Docker Compose. |
 | `npm run db:migrate` / `db:deploy` / `db:seed` / `db:studio` | Prisma. |
 | `npm run agents:import` | Sincroniza o catálogo de agentes com o cofre (`AGENTS_VAULT_PATH` ou a pasta passada após `--`). |
@@ -108,14 +112,13 @@ Nunca versione o `.env`. Nenhum segredo fica no código-fonte.
 ## Testes
 
 - **Unitários** (`tests/unit`): CPF/CNPJ, validações, política e hash de senha, criptografia
-  AES-256-GCM, tokens de sessão, RBAC e escopo, auditoria, redirecionamento seguro, formatação.
+  AES-256-GCM, tokens de sessão, RBAC e escopo, auditoria, parâmetros de URL, formatação.
 - **Integração** (`tests/integration`): login, limite de tentativas, expiração e revogação de
   sessões, leads, conversão, oportunidades, movimentação no pipeline, escopo por responsável,
   histórico e atividades — com o banco real de teste.
-- **E2E** (`tests/e2e`): login → lead → conversão com oportunidade → pipeline → nova
-  oportunidade → atividade → logout, no navegador.
-
-O navegador do Playwright precisa estar instalado (`npx playwright install chromium`).
+- **E2E** (`tests/e2e`): jornada pela API — 404 fora da API, 401 sem token, origem recusada,
+  login → lead → conversão com oportunidade → Kanban → mudança de etapa → atividade → logout.
+  Usa só o cliente HTTP do Playwright, sem navegador.
 
 ## Documentação
 

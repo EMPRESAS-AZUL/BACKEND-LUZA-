@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TICKET_CATEGORY_VALUES, TICKET_PRIORITY_VALUES, TICKET_STATUS_VALUES } from "./labels";
+import { TICKET_CATEGORY_VALUES, TICKET_PRIORITY_VALUES, TICKET_STATUS_VALUES } from "./values";
 
 const enumOf = <T extends string>(values: T[]) => z.enum(values as [T, ...T[]]);
 

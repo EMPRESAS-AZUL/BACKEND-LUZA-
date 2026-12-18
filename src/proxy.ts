@@ -1,59 +1,33 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LOGIN_PATH, PATHNAME_HEADER, SESSION_COOKIE_NAMES } from "@/core/auth/constants";
 
 /**
  * Proxy (antigo middleware) — executado antes de cada requisição.
  *
+ * Este servidor atende só a API (`/api/*`); as telas ficam no FRONTEND-LUZA.
  * Responsabilidades (todas leves, sem acesso ao banco):
- * 1. Content-Security-Policy com nonce por requisição.
- * 2. Verificação OTIMISTA de sessão: sem cookie, redireciona ao login.
- *    A validação real (banco, expiração, permissões) ocorre no servidor, em cada página/ação.
- * 3. Proteção CSRF para rotas de API com métodos de escrita (verificação de Origin).
- *    Server Actions já possuem verificação de Origin nativa do Next.js.
+ * 1. Fora de `/` e `/api/*`, responde 404 em JSON.
+ * 2. Verificação OTIMISTA de sessão: sem `Authorization: Bearer`, responde 401.
+ *    A validação real (banco, expiração, permissões) ocorre em cada rota.
+ * 3. Métodos de escrita vindos de navegador com outra origem são recusados.
+ * 4. Content-Security-Policy restrita: a API não serve HTML nem scripts.
  */
 
-const PUBLIC_PATHS = [LOGIN_PATH, "/api/health", "/api/v1/auth/login"];
+const PUBLIC_API_PATHS = ["/api/health", "/api/v1/auth/login"];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+function isPublicApiPath(pathname: string): boolean {
+  return PUBLIC_API_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
-function hasSessionCookie(request: NextRequest): boolean {
-  return SESSION_COOKIE_NAMES.some((name) => Boolean(request.cookies.get(name)?.value));
-}
-
-/** API do frontend separado: a sessão chega como `Authorization: Bearer <token>`. */
 function hasBearerToken(request: NextRequest): boolean {
   return /^Bearer\s+\S+$/i.test(request.headers.get("authorization") ?? "");
 }
 
-function buildContentSecurityPolicy(nonce: string, isHttps: boolean): string {
-  const isDev = process.env.NODE_ENV === "development";
-  const directives = [
-    "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
-    // Estilos inline são necessários para posicionamento de componentes (popovers, tooltips).
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
-    "font-src 'self' data:",
-    `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-  ];
-  if (isHttps) directives.push("upgrade-insecure-requests");
-  return directives.join("; ");
-}
-
 function isSameOrigin(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) {
-    // Sem Origin: requisições não originadas de navegador (ex.: ferramentas internas).
-    // A ausência de cookie de sessão nessas requisições impede o uso indevido.
-    return true;
-  }
+  // Sem Origin: chamada de servidor para servidor (o frontend), não de navegador.
+  if (!origin) return true;
   try {
     return new URL(origin).host === request.nextUrl.host;
   } catch {
@@ -61,50 +35,33 @@ function isSameOrigin(request: NextRequest): boolean {
   }
 }
 
+function jsonError(status: number, code: string, message: string) {
+  const response = NextResponse.json({ ok: false, error: { code, message } }, { status });
+  response.headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  return response;
+}
+
 export function proxy(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
-  const isApi = pathname.startsWith("/api/");
+  const { pathname } = request.nextUrl;
+  const isApi = pathname === "/api" || pathname.startsWith("/api/");
+
+  if (!isApi && pathname !== "/") {
+    return jsonError(404, "NOT_FOUND", "Rota não encontrada. Este servidor atende só a API da LuzaIA em /api/v1.");
+  }
 
   if (isApi && !SAFE_METHODS.has(request.method) && !isSameOrigin(request)) {
-    return NextResponse.json(
-      { ok: false, error: { code: "FORBIDDEN", message: "Origem da requisição não permitida." } },
-      { status: 403 },
-    );
+    return jsonError(403, "FORBIDDEN", "Origem da requisição não permitida.");
   }
 
-  if (!isPublicPath(pathname) && !hasSessionCookie(request) && !(isApi && hasBearerToken(request))) {
-    if (isApi) {
-      return NextResponse.json(
-        { ok: false, error: { code: "UNAUTHENTICATED", message: "Autenticação necessária." } },
-        { status: 401 },
-      );
-    }
-    const loginUrl = new URL(LOGIN_PATH, request.url);
-    if (pathname !== "/") loginUrl.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(loginUrl);
+  if (isApi && !isPublicApiPath(pathname) && !hasBearerToken(request)) {
+    return jsonError(401, "UNAUTHENTICATED", "Autenticação necessária.");
   }
 
-  const nonce = btoa(crypto.randomUUID());
-  const csp = buildContentSecurityPolicy(nonce, request.nextUrl.protocol === "https:");
-
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-nonce", nonce);
-  requestHeaders.set("Content-Security-Policy", csp);
-  requestHeaders.set(PATHNAME_HEADER, `${pathname}${search}`);
-
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.headers.set("Content-Security-Policy", csp);
+  const response = NextResponse.next();
+  response.headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
   return response;
 }
 
 export const config = {
-  matcher: [
-    {
-      source: "/((?!_next/static|_next/image|favicon.ico|brand/|icons/|images/).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
-    },
-  ],
+  matcher: ["/((?!_next/).*)"],
 };

@@ -14,19 +14,20 @@ do localhost, faça uma revisão de segurança dedicada e configure HTTPS.
 - **Limite de tentativas:** 5 falhas por e-mail em 15 minutos bloqueiam novas tentativas
   (inclusive com a senha correta) até o fim da janela. O limite por IP (25) só é efetivo com
   `TRUST_PROXY=true` atrás de um proxy confiável; sem isso, o IP não é confiável e não é usado.
-- **Sessões no banco:** token aleatório de 256 bits apenas no cookie; o banco guarda o
-  SHA-256. Expiração absoluta (`SESSION_MAX_AGE_HOURS`) e por inatividade
+- **Sessões no banco:** token aleatório de 256 bits entregue só ao cliente da API; o banco
+  guarda o SHA-256. Expiração absoluta (`SESSION_MAX_AGE_HOURS`) e por inatividade
   (`SESSION_IDLE_TIMEOUT_MINUTES`), verificadas a cada requisição. Logout, desativação do
   usuário e "encerrar sessões" revogam imediatamente.
-- **Cookie:** `HttpOnly`, `SameSite=Lax`, `Path=/`; com `APP_URL` em HTTPS passa a ser
-  `Secure` e usa o prefixo `__Host-`.
-- O usuário pode trocar a própria senha e encerrar suas outras sessões em
-  Configurações › Preferências. Administradores podem redefinir senhas e revogar sessões.
+- **Token só no cabeçalho:** a API aceita a sessão apenas em `Authorization: Bearer`. O
+  FRONTEND-LUZA guarda o token em cookie `HttpOnly` próprio e o reenvia de servidor para
+  servidor; o navegador nunca vê o token.
+- O usuário pode trocar a própria senha e encerrar suas outras sessões (`/api/v1/me/password`,
+  `/api/v1/me/sessions`). Administradores podem redefinir senhas e revogar sessões.
 
 ## Autorização
 
-- **RBAC verificado no servidor** em cada página (`authorizePage`), Server Action
-  (`assertCan` nos serviços) e rota de API. Ocultar botões é apenas conveniência.
+- **RBAC verificado no servidor** em cada rota da API (`requireApiPermission`) e nos serviços
+  (`assertCan`). Ocultar botões no frontend é apenas conveniência.
 - **Escopo de propriedade:** sem `leads:view_all` / `deals:view_all` /
   `activities:view_all`, o usuário só acessa registros sob sua responsabilidade ou criados por
   ele — nas listas, detalhes, busca global, dashboard, histórico e em toda alteração. Acesso a
@@ -41,7 +42,7 @@ do localhost, faça uma revisão de segurança dedicada e configure HTTPS.
   modelos de empresa (lista `TENANT_MODELS`) e grava sempre na empresa do usuário.
 - Escritas aninhadas do Prisma (`create` dentro de `data`) não passam pelo filtro: filhos de
   modelos de empresa são criados em chamadas separadas.
-- Telas da equipe Azul que leem várias empresas (Administração, fila de suporte) usam o cliente
+- Rotas da equipe Azul que leem várias empresas (Administração, fila de suporte) usam o cliente
   sem escopo **somente** atrás de permissões internas, que clientes nunca recebem.
 - Notas internas de chamados são filtradas no servidor; senhas provisórias não são guardadas em
   texto e aparecem uma única vez.
@@ -50,18 +51,17 @@ do localhost, faça uma revisão de segurança dedicada e configure HTTPS.
 
 ## Proteções da aplicação
 
-- **CSRF:** Server Actions usam a verificação de origem nativa do Next.js; rotas de API com
-  métodos de escrita exigem `Origin` igual ao host (`src/proxy.ts`). Cookie `SameSite=Lax`.
-- **Content-Security-Policy** com nonce por requisição, `strict-dynamic`, `object-src 'none'`,
-  `frame-ancestors 'none'`. `style-src` permite `'unsafe-inline'` porque componentes de
-  posicionamento (popovers, tooltips) aplicam estilos inline.
+- **CSRF:** a sessão não usa cookie, só `Authorization: Bearer`, que o navegador não envia
+  sozinho. Além disso, escritas com `Origin` de outro host são recusadas (`src/proxy.ts`).
+- **Superfície mínima:** fora de `/` e `/api/*` o servidor responde 404 em JSON; sem Bearer,
+  as rotas protegidas respondem 401 antes de tocar no banco.
+- **Content-Security-Policy** `default-src 'none'; frame-ancestors 'none'`: a API não serve
+  HTML, scripts nem estilos.
 - **Cabeçalhos:** `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`,
   `Permissions-Policy`, `Cross-Origin-Opener-Policy`; `X-Powered-By` desativado.
-- **Validação:** todos os dados de entrada passam por esquemas Zod no servidor (os mesmos do
-  formulário). Parâmetros de URL são lidos com validação de tipo, enum e UUID.
-- **Redirecionamento após login** aceita apenas caminhos internos (sem open redirect).
-- **Logs:** o registro de argumentos de Server Functions do Next.js está desativado
-  (`next.config.ts`) para não escrever senhas no terminal.
+- **Validação:** todos os dados de entrada passam por esquemas Zod no servidor. Parâmetros de URL são lidos com validação de tipo, enum e UUID.
+- **Logs:** o registro de argumentos de Server Functions do Next.js segue desativado
+  (`next.config.ts`).
 
 ## Auditoria
 
@@ -91,12 +91,9 @@ substituídas por `[REDACTED]` antes de gravar. A consulta exige `audit:read`.
 
 ## Limitações conhecidas
 
-- Sem HTTPS no ambiente local; o cookie `Secure` e o `upgrade-insecure-requests` só se aplicam
-  com `APP_URL` em HTTPS.
+- Sem HTTPS no ambiente local. Em produção, a API e o FRONTEND-LUZA devem conversar por HTTPS
+  (ou rede privada), porque o token viaja no cabeçalho.
 - Sem autenticação em dois fatores e sem troca obrigatória de senha no primeiro acesso.
 - O limite por IP depende de `TRUST_PROXY` e de um proxy confiável.
-- Páginas de detalhe fora do escopo exibem "Página não encontrada" com status HTTP 200, porque a
-  resposta já está em streaming (comportamento documentado do Next.js com `loading.tsx`); o
-  conteúdo do registro não é enviado.
 - Uploads de arquivos ainda não existem; quando forem implementados, ficarão fora da pasta
   pública, com verificação de permissão no download.

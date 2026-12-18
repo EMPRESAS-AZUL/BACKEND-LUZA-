@@ -9,7 +9,7 @@ import {
   requiredText,
   requiredUuid,
 } from "@/lib/validation";
-import { LEAD_EDITABLE_STATUSES } from "../shared/labels";
+import { LEAD_EDITABLE_STATUSES } from "../shared/values";
 
 export const leadSchema = z.object({
   name: requiredText(160),

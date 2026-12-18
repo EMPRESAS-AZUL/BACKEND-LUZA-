@@ -1,9 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { db } from "@/core/database/client";
-import { assertCan, can } from "@/core/permissions/access";
 import {
   ALL_PERMISSION_KEYS,
   CUSTOMER_PERMISSION_KEYS,
@@ -12,25 +10,21 @@ import {
   type PermissionKey,
 } from "@/core/permissions/catalog";
 import { getRequestContext } from "@/core/security/request-context";
-import { LOGIN_PATH, PATHNAME_HEADER } from "./constants";
-import { getSessionCookie } from "./session-cookie";
 import { validateSessionToken } from "./session";
 import type { AuthUser } from "./types";
 
 /**
  * Camada de acesso aos dados da sessão (Data Access Layer).
- * Toda página, Server Action e Route Handler protegidos passam por aqui.
- * O resultado é memorizado por requisição com `cache` do React.
+ * Toda rota protegida da API passa por aqui. O resultado é memorizado por requisição com `cache` do React.
  */
 /**
- * Token da sessão: cabeçalho `Authorization: Bearer` (API usada pelo frontend separado,
- * chamada de servidor para servidor) ou, na ausência dele, o cookie de sessão.
- * O token Bearer nunca é enviado automaticamente pelo navegador, então não abre brecha de CSRF.
+ * Token da sessão, recebido somente no cabeçalho `Authorization: Bearer`.
+ * O frontend (FRONTEND-LUZA) guarda o token em cookie HttpOnly próprio e o reenvia de servidor para servidor.
+ * O navegador nunca envia esse cabeçalho sozinho, então a API não fica exposta a CSRF.
  */
 export async function getSessionToken(): Promise<string | undefined> {
   const authorization = (await headers()).get("authorization");
-  const bearer = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  return bearer ?? (await getSessionCookie());
+  return authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
 }
 
 export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
@@ -113,44 +107,3 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     },
   };
 });
-
-/** Caminho de retorno após o login, validado para evitar redirecionamento aberto. */
-export function sanitizeNextPath(value: string | null | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  if (value.startsWith(LOGIN_PATH)) return "/";
-  return value;
-}
-
-async function loginRedirectPath(): Promise<string> {
-  const pathname = (await headers()).get(PATHNAME_HEADER);
-  const next = sanitizeNextPath(pathname);
-  return next === "/" ? LOGIN_PATH : `${LOGIN_PATH}?next=${encodeURIComponent(next)}`;
-}
-
-/** Exige usuário autenticado; caso contrário, redireciona ao login. */
-export async function requireUser(): Promise<AuthUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect(await loginRedirectPath());
-  return user;
-}
-
-/**
- * Exige uma permissão (Server Actions e Route Handlers).
- * Lança AppError FORBIDDEN, convertido em resposta estruturada pela camada de ação/API.
- */
-export async function requirePermission(permission: PermissionKey): Promise<AuthUser> {
-  const user = await requireUser();
-  assertCan(user, permission);
-  return user;
-}
-
-/**
- * Verificação de permissão para páginas: retorna o resultado para que a página
- * renderize o estado de "acesso negado" mantendo a URL e o layout.
- */
-export async function authorizePage(
-  permission: PermissionKey,
-): Promise<{ allowed: true; user: AuthUser } | { allowed: false; user: AuthUser }> {
-  const user = await requireUser();
-  return can(user, permission) ? { allowed: true, user } : { allowed: false, user };
-}

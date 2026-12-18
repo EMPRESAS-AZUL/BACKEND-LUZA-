@@ -1,12 +1,11 @@
 import "server-only";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { AppError, isAppError } from "./app-error";
-import type { ActionError, ActionResult } from "./action-result";
+import { isAppError } from "./app-error";
+import type { ActionError } from "./action-result";
 
 /**
- * Converte qualquer erro em um `ActionError` seguro para o cliente.
+ * Converte qualquer erro em um `ActionError` seguro para o cliente (usado por `apiHandler`).
  * Erros inesperados são registrados no servidor e retornados com mensagem genérica.
  */
 export function toActionError(error: unknown): ActionError {
@@ -45,22 +44,3 @@ export function toActionError(error: unknown): ActionError {
     message: "Não foi possível concluir a operação. Tente novamente ou contate o suporte.",
   };
 }
-
-/**
- * Executa a lógica de uma Server Action com tratamento centralizado de erros.
- * Interrupções de navegação do Next.js (redirect, notFound) são repassadas.
- */
-export async function runAction<T>(
-  handler: () => Promise<T>,
-  options: { successMessage?: string } = {},
-): Promise<ActionResult<T>> {
-  try {
-    const data = await handler();
-    return { ok: true, data, message: options.successMessage };
-  } catch (error) {
-    unstable_rethrow(error);
-    return { ok: false, error: toActionError(error) };
-  }
-}
-
-export { AppError };

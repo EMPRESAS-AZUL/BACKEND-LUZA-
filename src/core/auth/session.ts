@@ -8,7 +8,8 @@ import type { RequestContext } from "@/core/security/request-context";
 /**
  * Sessões persistidas no banco.
  *
- * - O token (256 bits aleatórios) só existe no cookie do navegador; o banco guarda seu SHA-256.
+ * - O token (256 bits aleatórios) só fica com o cliente (cookie HttpOnly do frontend, enviado como Bearer);
+ *   o banco guarda apenas seu SHA-256.
  *   Um vazamento da tabela `sessions` não permite sequestrar sessões.
  * - Expiração absoluta (SESSION_MAX_AGE_HOURS) + expiração por inatividade
  *   (SESSION_IDLE_TIMEOUT_MINUTES), verificadas a cada requisição.
