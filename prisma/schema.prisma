@@ -161,6 +161,10 @@ model User {
   ticketsAssigned       SupportTicket[]             @relation("TicketAssignee")
   supportMessages       SupportMessage[]
   whatsappRequests      WhatsAppChannel[]
+  assignedConversations AgentConversation[]         @relation("AgentConversationAssignee")
+  agentMessages         AgentConversationMessage[]
+  agentEvents           AgentEvent[]                @relation("AgentEventActor")
+  runtimeKeysCreated    AgentRuntimeKey[]           @relation("AgentRuntimeKeyCreatedBy")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
@@ -417,9 +421,10 @@ model Lead {
   client      Client?     @relation("LeadClient", fields: [clientId], references: [id], onDelete: Restrict)
   createdBy   User        @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
-  deals      Deal[]
-  activities Activity[]
-  noteItems  Note[]
+  deals              Deal[]
+  activities         Activity[]
+  noteItems          Note[]
+  agentConversations AgentConversation[]
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -902,6 +907,10 @@ model Organization {
   tickets            SupportTicket[]
   supportMessages    SupportMessage[]
   whatsappChannel    WhatsAppChannel?
+  agentConversations AgentConversation[]
+  agentMessages      AgentConversationMessage[]
+  agentEvents        AgentEvent[]
+  agentRuntimeKeys   AgentRuntimeKey[]
 
   @@index([kind, status])
   @@map("organizations")
@@ -1002,12 +1011,14 @@ model OrganizationAgent {
   createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization  Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  baseAgent     Agent                       @relation(fields: [baseAgentId], references: [id], onDelete: Restrict)
-  contractedBy  User?                       @relation("OrganizationAgentContractedBy", fields: [contractedById], references: [id], onDelete: SetNull)
-  revisions     OrganizationAgentRevision[]
-  conversations AiConversation[]
-  tickets       SupportTicket[]
+  organization       Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  baseAgent          Agent                       @relation(fields: [baseAgentId], references: [id], onDelete: Restrict)
+  contractedBy       User?                       @relation("OrganizationAgentContractedBy", fields: [contractedById], references: [id], onDelete: SetNull)
+  revisions          OrganizationAgentRevision[]
+  conversations      AiConversation[]
+  tickets            SupportTicket[]
+  agentConversations AgentConversation[]
+  agentEvents        AgentEvent[]
 
   @@unique([organizationId, baseAgentId])
   @@index([organizationId, status])
@@ -1271,4 +1282,167 @@ model WhatsAppChannel {
   requestedBy  User?        @relation(fields: [requestedById], references: [id], onDelete: SetNull)
 
   @@map("whatsapp_channels")
+}
+
+// -----------------------------------------------------------------------------
+// Central de agentes: o que as agentes fazem pela empresa (conversas do WhatsApp,
+// eventos e mensagens enviadas por humanos). A LuzIA é o painel de controle; quem
+// conversa de fato é o runtime das agentes, que grava aqui pela API /agent-runtime
+// com uma chave por empresa (agent_runtime_keys).
+// -----------------------------------------------------------------------------
+
+enum ConversationChannel {
+  WHATSAPP
+}
+
+enum ConversationStatus {
+  /// Em andamento.
+  OPEN
+  /// A agente pediu um humano (ou o cliente pediu) e ninguém assumiu ainda.
+  WAITING_HUMAN
+  CLOSED
+}
+
+enum ConversationHandler {
+  /// A agente responde sozinha.
+  AGENT
+  /// Um humano da empresa assumiu: a agente não responde até ser devolvida.
+  HUMAN
+}
+
+enum ConversationMessageAuthor {
+  CONTACT
+  AGENT
+  HUMAN
+  SYSTEM
+}
+
+enum MessageDeliveryStatus {
+  /// Mensagem recebida do contato.
+  RECEIVED
+  /// Escrita por um humano na LuzIA, aguardando o runtime enviar.
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum AgentEventType {
+  CONVERSATION_STARTED
+  CONVERSATION_CLOSED
+  HANDOFF_REQUESTED
+  HUMAN_TOOK_OVER
+  RETURNED_TO_AGENT
+  LEAD_CREATED
+  ACTIVITY_SCHEDULED
+  ERROR
+  NOTE
+}
+
+model AgentConversation {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  organizationId     String              @map("organization_id") @db.Uuid
+  agentId            String?             @map("agent_id") @db.Uuid
+  channel            ConversationChannel @default(WHATSAPP)
+  /// Identificador da conversa no runtime/provedor (único por empresa).
+  externalId         String              @map("external_id") @db.VarChar(120)
+  contactName        String?             @map("contact_name") @db.VarChar(160)
+  /// Número no formato E.164 sem o "+".
+  contactPhone       String              @map("contact_phone") @db.VarChar(20)
+  status             ConversationStatus  @default(OPEN)
+  handler            ConversationHandler @default(AGENT)
+  assignedUserId     String?             @map("assigned_user_id") @db.Uuid
+  leadId             String?             @map("lead_id") @db.Uuid
+  /// Resumo da conversa escrito pela agente.
+  summary            String?             @db.VarChar(1000)
+  unreadCount        Int                 @default(0) @map("unread_count")
+  lastMessageAt      DateTime?           @map("last_message_at") @db.Timestamptz(3)
+  lastMessagePreview String?             @map("last_message_preview") @db.VarChar(200)
+  closedAt           DateTime?           @map("closed_at") @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agent        OrganizationAgent?         @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  assignedUser User?                      @relation("AgentConversationAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  lead         Lead?                      @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  messages     AgentConversationMessage[]
+  events       AgentEvent[]
+
+  @@unique([organizationId, externalId])
+  @@index([organizationId, status, lastMessageAt])
+  @@index([organizationId, agentId])
+  @@index([assignedUserId])
+  @@index([leadId])
+  @@map("agent_conversations")
+}
+
+model AgentConversationMessage {
+  id             String                    @id @default(uuid(7)) @db.Uuid
+  organizationId String                    @map("organization_id") @db.Uuid
+  conversationId String                    @map("conversation_id") @db.Uuid
+  author         ConversationMessageAuthor
+  /// Preenchido quando author = HUMAN.
+  authorUserId   String?                   @map("author_user_id") @db.Uuid
+  body           String                    @db.Text
+  /// Identificador da mensagem no runtime/provedor (idempotência).
+  externalId     String?                   @map("external_id") @db.VarChar(120)
+  deliveryStatus MessageDeliveryStatus     @default(RECEIVED) @map("delivery_status")
+  sentAt         DateTime?                 @map("sent_at") @db.Timestamptz(3)
+  createdAt      DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorUser   User?             @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([conversationId, externalId])
+  @@index([conversationId, createdAt])
+  @@index([organizationId, deliveryStatus])
+  @@index([authorUserId])
+  @@map("agent_conversation_messages")
+}
+
+model AgentEvent {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  agentId        String?        @map("agent_id") @db.Uuid
+  conversationId String?        @map("conversation_id") @db.Uuid
+  type           AgentEventType
+  summary        String         @db.VarChar(300)
+  metadata       Json?
+  /// Preenchido quando o evento foi causado por um humano na LuzIA.
+  actorUserId    String?        @map("actor_user_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agent        OrganizationAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  conversation AgentConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actorUser    User?              @relation("AgentEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([agentId])
+  @@index([conversationId])
+  @@index([actorUserId])
+  @@map("agent_events")
+}
+
+/// Chave do runtime das agentes (uma ativa por empresa). Só o SHA-256 fica no banco.
+model AgentRuntimeKey {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash") @db.Char(64)
+  /// Começo da chave, para identificá-la na tela (ex.: "lzrt_a1b2c3").
+  prefix         String    @db.VarChar(16)
+  createdById    String?   @map("created_by_id") @db.Uuid
+  lastUsedAt     DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("AgentRuntimeKeyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, revokedAt])
+  @@index([createdById])
+  @@map("agent_runtime_keys")
 }

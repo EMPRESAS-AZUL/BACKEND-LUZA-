@@ -57,6 +57,17 @@ A posição dos cartões no Kanban é um número de ponto flutuante calculado en
 
 O texto das regras não é armazenado. Agentes nunca são apagadas pela sincronização.
 
+### Central de agentes
+| Tabela | Conteúdo |
+|---|---|
+| `agent_conversations` | Conversas do WhatsApp por empresa: contato (nome, telefone E.164 sem "+"), agente, id externo (único por empresa), status (`OPEN`, `WAITING_HUMAN`, `CLOSED`), quem responde (`AGENT`/`HUMAN`), humano responsável, lead do CRM, resumo da agente, não lidas e última mensagem. |
+| `agent_conversation_messages` | Mensagens de cada conversa: autor (`CONTACT`, `AGENT`, `HUMAN`, `SYSTEM`), texto, id externo (idempotência) e entrega (`RECEIVED`, `PENDING` até o runtime enviar, `SENT`, `DELIVERED`, `READ`, `FAILED`). |
+| `agent_events` | Linha do tempo: conversa iniciada/encerrada, pedido de humano, humano assumiu, devolvida à agente, lead criado, atividade agendada, erro, registro. |
+| `agent_runtime_keys` | Chave do runtime das agentes por empresa (uma ativa): só o SHA-256 e o prefixo; data de uso e revogação. |
+
+A LuzIA é o painel de controle; quem conversa no WhatsApp é o runtime das agentes, que grava
+aqui pela API `/api/v1/agent-runtime/*` (ver [integrations.md](integrations.md)).
+
 ## Migrations
 
 ```bash

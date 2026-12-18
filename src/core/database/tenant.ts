@@ -11,7 +11,7 @@ import { getPrismaClient } from "./client";
  * como inexistente, mesmo quando o id é conhecido.
  *
  * Regras:
- * - Código de domínio de empresa (CRM, agentes, IA, créditos, suporte, WhatsApp) usa
+ * - Código de domínio de empresa (CRM, agentes, IA, créditos, suporte, WhatsApp, central) usa
  *   sempre `scopedDb(actor)`. Um teste impede `db` direto nessas pastas.
  * - Leituras entre empresas (equipe Azul) usam `db` explicitamente e exigem permissão
  *   de plataforma.
@@ -43,6 +43,10 @@ export const TENANT_MODELS: ReadonlySet<Prisma.ModelName> = new Set<Prisma.Model
   "SupportTicket",
   "SupportMessage",
   "WhatsAppChannel",
+  "AgentConversation",
+  "AgentConversationMessage",
+  "AgentEvent",
+  "AgentRuntimeKey",
 ]);
 
 export type TenantScope = { organizationId: string };

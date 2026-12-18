@@ -22,6 +22,7 @@ WhatsApp. "Implementado" significa banco, regras no servidor, permissões, telas
 |---|---|
 | Início | Resumo da empresa (agentes, créditos, chamados, WhatsApp, base) e indicadores do CRM |
 | CRM | Leads, clientes, pipeline, oportunidades e atividades — só da empresa |
+| Central | Central de agentes: o que as agentes fazem e as conversas do WhatsApp, com controle humano |
 | Agentes | Agentes contratadas: configuração atual, versões, ativar/pausar |
 | Suporte | Chamados com prazos de SLA; abrir, responder, encerrar e reabrir |
 | IA | Chat das agentes, base de conhecimento e créditos |
@@ -68,6 +69,25 @@ menu.
   servidor para o cliente.
 - WhatsApp: o cliente registra o número e pede a conexão, o que abre um chamado. Sem adaptador do
   provedor, o canal **nunca** aparece como conectado.
+
+## Central de agentes (`/central`)
+
+O cliente acompanha e controla o que as agentes fazem pela empresa.
+
+- **Visão geral**: conversas em aberto, aguardando humano, com humano, novas em 24 h, respostas
+  das agentes e leads criados; lista de agentes com conversas abertas e pausar/ativar; linha do
+  tempo do que as agentes fizeram. A tela se atualiza sozinha enquanto está aberta.
+- **Conversas** (`/central/conversas`): caixa de entrada com filtros (em aberto, aguardando
+  humano, com humano, encerradas), busca por nome/telefone e filtro por agente.
+- **Conversa** (`/central/conversas/[id]`): mensagens no estilo WhatsApp, resumo da agente, lead
+  do CRM e linha do tempo. Ações: **Assumir** (a agente para de responder aquele contato),
+  responder como a empresa, **Devolver à agente**, **Encerrar** e **Reabrir**.
+- Regras impostas ao runtime: conversa assumida, aguardando humano ou encerrada e agente pausada
+  ou fora do WhatsApp fazem `agentShouldReply` ser falso; resposta da agente numa conversa
+  assumida é recusada. Mensagem humana fica "aguardando envio" até o runtime confirmar.
+- Permissões: `agent_center:read` (acompanhar) e `agent_center:reply` (assumir, responder,
+  devolver, encerrar). Gestor e colaborador da empresa cliente têm as duas.
+- Sem runtime conectado e sem WhatsApp conectado, a central fica vazia e avisa — nada é simulado.
 
 ## Visão geral (dashboard)
 

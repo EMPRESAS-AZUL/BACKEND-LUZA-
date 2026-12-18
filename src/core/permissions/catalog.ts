@@ -111,6 +111,16 @@ export const PERMISSIONS = {
     description: "Atender chamados de todas as empresas (equipe Azul): responder, atribuir, mudar status e notas internas",
   },
 
+  // Central de agentes
+  "agent_center:read": {
+    module: "agents",
+    description: "Acompanhar o que as agentes fazem: conversas do WhatsApp, atividades e indicadores",
+  },
+  "agent_center:reply": {
+    module: "agents",
+    description: "Assumir conversas das agentes, responder como humano, devolver à agente e encerrar",
+  },
+
   // WhatsApp
   "whatsapp:read": { module: "whatsapp", description: "Visualizar o canal de WhatsApp da empresa" },
   "whatsapp:manage": { module: "whatsapp", description: "Pedir a conexão do WhatsApp e escolher as agentes do canal" },
@@ -179,6 +189,8 @@ export const CUSTOMER_PERMISSION_KEYS: readonly PermissionKey[] = [
   "support:create",
   "whatsapp:read",
   "whatsapp:manage",
+  "agent_center:read",
+  "agent_center:reply",
 ];
 
 export function splitPermissionKey(key: PermissionKey): { resource: string; action: string } {
@@ -292,7 +304,7 @@ export const DEFAULT_ROLES: Record<string, RoleDefinition> = {
   },
   customer_member: {
     name: "Colaborador (cliente)",
-    description: "Usa o CRM da empresa cliente, consulta as agentes e abre chamados.",
+    description: "Usa o CRM da empresa cliente, consulta as agentes, acompanha a central de agentes e abre chamados.",
     audience: "customer",
     permissions: [
       ...CRM_OPERATOR.filter((key) => key !== "users:read"),
@@ -301,6 +313,8 @@ export const DEFAULT_ROLES: Record<string, RoleDefinition> = {
       "support:read",
       "support:create",
       "whatsapp:read",
+      "agent_center:read",
+      "agent_center:reply",
     ],
   },
 };

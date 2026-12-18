@@ -16,6 +16,7 @@ marcadas como "Planejado" na interface (ver [modules.md](modules.md)).
 | Execução das agentes (WhatsApp/UAZAPI, Claude) | Fora da LuzIA; nenhuma conexão prevista nesta fase |
 | Provedor de IA (respostas do chat das agentes) | Não conectado: `getAiProvider()` retorna `null`; nada é simulado |
 | WhatsApp da empresa cliente | Não conectado: o pedido de conexão abre um chamado; status nunca vira "Conectado" sem adaptador |
+| Runtime das agentes → Central de agentes | API pronta (`/api/v1/agent-runtime/*`, chave por empresa); nenhum runtime grava nela ainda |
 | Envio de e-mail (credenciais de primeiro acesso, notificações) | Não implementado: a senha provisória é exibida uma vez para a equipe entregar |
 | Assinatura de contratos / geração de PDF | Não implementado (Fase 5) |
 | Pagamento de créditos | Não conectado: pedidos ficam "aguardando pagamento" e a equipe confirma manualmente |
@@ -51,3 +52,20 @@ manda o cofre, e uma credencial de leitura guardada criptografada.
 
 As demais operações são Server Actions do Next.js, chamadas pelas telas, com validação e
 verificação de permissão no servidor.
+
+## API do runtime das agentes (Central de agentes)
+
+O serviço que de fato conversa no WhatsApp (o runtime das agentes) grava conversas e eventos na
+LuzIA e busca as mensagens escritas por humanos. Autenticação: `Authorization: Bearer lzrt_…`,
+uma chave por empresa gerada pela equipe Azul em Administração > Empresas clientes > empresa >
+Runtime das agentes (aparece uma vez; o banco guarda só o SHA-256; gerar outra revoga a anterior).
+A chave identifica a empresa: o runtime nunca informa `organizationId`.
+
+| Rota | Corpo / resposta |
+|---|---|
+| `POST /api/v1/agent-runtime/messages` | `{ conversationId, agentId?, contact: { phone, name? }, message: { author: CONTACT\|AGENT\|SYSTEM, body, externalId?, sentAt? }, summary? }` → `{ conversationId, messageId, duplicate, status, handler, agentShouldReply }`. Cria a conversa no primeiro contato; `externalId` torna o envio idempotente; mensagem do contato reabre conversa encerrada. Resposta da agente em conversa assumida por humano ou com a agente pausada: 422. |
+| `POST /api/v1/agent-runtime/events` | `{ type: HANDOFF_REQUESTED\|CONVERSATION_CLOSED\|LEAD_CREATED\|ACTIVITY_SCHEDULED\|ERROR\|NOTE, summary, conversationId?, agentId?, leadId?, metadata?, occurredAt? }`. `HANDOFF_REQUESTED` põe a conversa em "aguardando humano"; `LEAD_CREATED` com `leadId` liga o lead à conversa. |
+| `GET /api/v1/agent-runtime/outbox` | Mensagens humanas pendentes (até 100): `{ id, conversationId, to, body, authorName, createdAt }`. |
+| `POST /api/v1/agent-runtime/outbox/{id}/status` | `{ status: SENT\|DELIVERED\|READ\|FAILED, externalId? }`. |
+
+O runtime deve responder ao contato só quando `agentShouldReply` for verdadeiro.
