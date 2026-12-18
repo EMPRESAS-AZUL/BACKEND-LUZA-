@@ -1,6 +1,6 @@
 # Banco de dados
 
-PostgreSQL 16 com Prisma 7 (gerador `prisma-client`, saída em `src/generated/prisma`, adapter
+PostgreSQL (16 no Docker local, 17 no Supabase de produção) com Prisma 7 (gerador `prisma-client`, saída em `src/generated/prisma`, adapter
 `@prisma/adapter-pg`). O esquema está em `prisma/schema.prisma` e as migrations versionadas em
 `prisma/migrations/`.
 
@@ -68,17 +68,111 @@ npm run db:generate  # regenera o cliente Prisma
 Toda alteração de esquema deve gerar uma nova migration versionada; não edite migrations já
 aplicadas.
 
-### Supabase
+### Supabase (produção)
 
-O PostgreSQL de produção pode ser um projeto Supabase. Copie as URLs em
-**Project Settings → Database → Connect** e defina-as no ambiente (nunca no código):
+Projeto **LUZA-IA's Project** (ref `hcvtviqaelqvpvuaxoyq`, região us-east-1, Postgres 17).
+Estado em 18/12/2026: todas as migrations aplicadas (o `_prisma_migrations` tem os mesmos
+checksums dos arquivos, então `npm run db:deploy` não reaplica nada) e os dados do seed
+carregados — permissões, funções, departamentos, cadastros do CRM da Azul, configurações e o
+primeiro superadministrador (`admin@luzia.local`, com troca de senha obrigatória no 1º acesso).
+
+Conexão (copie as URLs em **Project Settings → Database → Connect**; nunca no código):
 
 - `DATABASE_URL`: pooler em modo transação (porta `6543`), usado pela aplicação.
 - `DIRECT_URL`: pooler em modo sessão (porta `5432`) ou conexão direta, usado pela CLI do Prisma
   (`prisma.config.ts` dá preferência a ela). Sem `DIRECT_URL`, a CLI usa `DATABASE_URL`.
 
-Depois rode `npm run db:deploy` e `npm run db:seed`. O `.mcp.json` da raiz configura o MCP do
-Supabase **somente leitura** para consultas pelo Claude Code (autentique com `claude /mcp`).
+Segurança:
+
+- **RLS ligado em todas as tabelas, sem políticas** (`20261218120000_enable_rls`): a Data API do
+  Supabase (chaves anon/authenticated) não lê nem grava nada. O backend conecta como `postgres`,
+  que ignora RLS. **Toda tabela nova precisa de `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` na
+  própria migration.**
+- O schema `painel` não é exposto pela API e as roles anon/authenticated não têm acesso a ele.
+
+O `.mcp.json` da raiz configura o MCP do Supabase **somente leitura** para consultas pelo Claude
+Code (autentique com `claude /mcp`).
+
+## Logins e empresas
+
+```mermaid
+erDiagram
+  organizations ||--o{ users : "tem logins"
+  organizations ||--o| organization_profiles : "quiz de boas-vindas"
+  organizations ||--o| whatsapp_channels : "canal"
+  organizations ||--o{ organization_agents : "agentes contratadas"
+  organizations ||--o{ credit_transactions : "extrato de créditos"
+  users ||--o{ user_roles : ""
+  roles ||--o{ user_roles : ""
+  roles ||--o{ role_permissions : ""
+  permissions ||--o{ role_permissions : ""
+  users ||--o{ sessions : "sessões"
+  users ||--o| user_preferences : ""
+```
+
+**Empresas (`organizations`).** Há dois tipos:
+
+| `kind` | Quem é | Como entra |
+|---|---|---|
+| `PLATFORM` | Azul Soluções Empresariais (id fixo `01940000-0000-7000-8000-000000000001`), a equipe interna | Criada pela migration `multi_tenant` |
+| `CUSTOMER` | Cada empresa cliente que contrata a LuzIA | Tela **Admin → Clientes** (`createCustomerOrganization`) |
+
+Quando uma empresa cliente é cadastrada, na mesma transação o sistema cria: a empresa, os
+cadastros do CRM dela (10 origens, 12 segmentos e o funil de 8 etapas), o canal de WhatsApp
+(`NOT_CONNECTED`) e o login do gestor (função `customer_owner`) com **senha provisória exibida uma
+única vez** e `must_change_password = true`. No primeiro acesso o gestor troca a senha e responde o
+quiz de boas-vindas (`organization_profiles` → `knowledge_entries`). Todo dado de negócio (leads,
+clientes, oportunidades, agentes, créditos, chamados) tem `organization_id`, e o backend sempre
+filtra por ele.
+
+**Logins (`users`).** Uma linha por pessoa, de qualquer empresa. E-mail único no sistema inteiro,
+senha só como hash Argon2id. Ninguém é apagado (`status` e `deleted_at` desativam).
+
+| Tabela | Papel no login |
+|---|---|
+| `users` | Quem entra: nome, e-mail, hash da senha, empresa, situação, troca de senha obrigatória, último acesso |
+| `roles` / `user_roles` | Função de cada login (pode ter mais de uma) |
+| `permissions` / `role_permissions` | 46 permissões `módulo:ação` e quais funções as têm |
+| `sessions` | Sessões abertas (hash SHA-256 do token, expiração, revogação) |
+| `login_attempts` | Tentativas de login para o bloqueio contra força bruta |
+| `user_preferences` | Tema, densidade e menu |
+
+Funções padrão (o seed mantém em sincronia com `src/core/permissions/catalog.ts`):
+
+| Chave | Nome | Para |
+|---|---|---|
+| `superadmin` | Superadministrador | Equipe Azul — tudo |
+| `admin` | Administrador | Equipe Azul — usuários, permissões, configurações |
+| `sales_manager` | Gestor comercial | Equipe Azul |
+| `sales` | Comercial | Equipe Azul |
+| `finance` | Financeiro | Equipe Azul — créditos e cobrança |
+| `operations` | Operacional | Equipe Azul |
+| `support` | Suporte | Equipe Azul — chamados de todas as empresas |
+| `technical` | Técnico | Equipe Azul — agentes e cadastro de empresas |
+| `customer_owner` | Gestor da empresa (cliente) | Responsável pela empresa cliente |
+| `customer_member` | Colaborador (cliente) | Demais pessoas da empresa cliente |
+
+### Painel de consulta (schema `painel`)
+
+Visões só de leitura criadas pela migration `20261218130000_painel_e_descricoes` (sem hash de
+senha nem token). No Supabase, aparecem no **Table Editor** ao escolher o schema `painel`:
+
+| Visão | Mostra |
+|---|---|
+| `painel.logins` | Cada login com empresa, funções, departamento, situação, troca de senha pendente, último acesso, sessões ativas |
+| `painel.empresas` | Cada empresa com tipo, documento, situação, boas-vindas concluídas, saldo de créditos, nº de logins e de agentes, WhatsApp |
+| `painel.funcoes` | Cada função com nº de permissões e de logins |
+| `painel.tentativas_login` | Tentativas de login (sucesso, motivo, IP) |
+
+Todas as tabelas também têm descrição em português (`COMMENT ON TABLE`), visível no editor.
+
+### O que não vem do git
+
+- **Catálogo de agentes** (`agents`): é lido do cofre `cerebro-obsidian` (`AGENTS_VAULT_PATH`),
+  que não está neste repositório. No Supabase ele fica vazio até a primeira sincronização
+  (`npm run agents:import` ou o botão em Admin → Agentes).
+- **Pacotes de créditos** (`credit_packages`): cadastrados pela tela de créditos da plataforma.
+- **Empresas clientes e seus logins**: criados pela aplicação, nunca por seed.
 
 ## Seed
 
