@@ -13,6 +13,8 @@ export default defineConfig({
   },
   datasource: {
     // `prisma generate` não precisa de conexão; os demais comandos exigem DATABASE_URL.
-    url: process.env.DATABASE_URL ?? "",
+    // DIRECT_URL (opcional) é usada pela CLI quando a aplicação conecta por um pooler
+    // em modo transação (ex.: Supabase porta 6543), que não serve para migrations.
+    url: process.env.DIRECT_URL || process.env.DATABASE_URL || "",
   },
 });

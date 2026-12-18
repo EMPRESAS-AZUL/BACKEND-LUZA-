@@ -68,6 +68,18 @@ npm run db:generate  # regenera o cliente Prisma
 Toda alteração de esquema deve gerar uma nova migration versionada; não edite migrations já
 aplicadas.
 
+### Supabase
+
+O PostgreSQL de produção pode ser um projeto Supabase. Copie as URLs em
+**Project Settings → Database → Connect** e defina-as no ambiente (nunca no código):
+
+- `DATABASE_URL`: pooler em modo transação (porta `6543`), usado pela aplicação.
+- `DIRECT_URL`: pooler em modo sessão (porta `5432`) ou conexão direta, usado pela CLI do Prisma
+  (`prisma.config.ts` dá preferência a ela). Sem `DIRECT_URL`, a CLI usa `DATABASE_URL`.
+
+Depois rode `npm run db:deploy` e `npm run db:seed`. O `.mcp.json` da raiz configura o MCP do
+Supabase **somente leitura** para consultas pelo Claude Code (autentique com `claude /mcp`).
+
 ## Seed
 
 `npm run db:seed` (`prisma/seed/index.ts`) é idempotente e cria:
